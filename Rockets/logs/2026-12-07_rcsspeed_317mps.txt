@@ -1,0 +1,10 @@
+RCS SPEED: BRAKING
+START mass 4.00, lift RCS on bottom, steering RCS on top (4 nozzles)
+LIFTOFF at lift power 0.442, 2.9 s
+NOZZLE 1: pitch_x -5.21  roll_y -0.00  yaw_z +0.00 rad/s2 at full power
+NOZZLE 2: pitch_x +6.28  roll_y +0.00  yaw_z +0.00 rad/s2 at full power
+NOZZLE 3: pitch_x -1.88  roll_y -0.19  yaw_z -6.37 rad/s2 at full power
+NOZZLE 4: pitch_x -0.21  roll_y +0.04  yaw_z +12.34 rad/s2 at full power
+HOVER at +60 (t 20.0)
+RUN north: full lift is 28.8 m/s2 (hover power 0.364) (t 24.1)
+TOP SPEED at 317.1 m/s (peak 317.8) after 55.1 s, 12945 blocks, height +186
