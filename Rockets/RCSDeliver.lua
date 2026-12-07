@@ -372,13 +372,13 @@ local function run()
         if stage == "CRUISE" then
           Iz = clamp(Iz - C.KIZ * altE * dt, -4, 4)
           local aY = C.GRAV + clamp(-C.KZ * altE - C.KVZ * vel.y, -5, 5) + Iz
-          local vDes = math.min(C.V_CRUISE, V_APP + C.DRAG_K * math.max(dh - dRange - C.SLOW_MARGIN, 0))
+          local vDes = C.V_CRUISE
           local dir = dh > 1 and mul(toT, 1 / dh) or { x = 0, y = 0, z = 0 }
           local hvv = { x = vel.x, y = 0, z = vel.z }
           local aH = mul(add(mul(dir, vDes), mul(hvv, -1)), C.KVH)
           if vh > 30 and dot(aH, hvv) < 0 then aH = add(aH, mul(hvv, -dot(aH, hvv) / (vh * vh))) end
           local aHm = math.sqrt(dot(aH, aH))
-          local room = math.min(math.sqrt(math.max(tacc * tacc - aY * aY, 0)), aY * math.tan(math.rad(C.CRUISE_TILT)))
+          local room = math.sqrt(math.max(tacc * tacc - aY * aY, 0))
           if altE < -C.LOW_ALT then room = 0 end
           if aHm > room then aH = mul(aH, room / aHm) end
           W = add(aH, { x = 0, y = aY, z = 0 })

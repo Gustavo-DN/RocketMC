@@ -1,0 +1,12 @@
+RCS DELIVER SPLASH: ARRIVED
+START SPLASH to 1200 -59 0: 1079 blocks, cruise at Y 42, 400 m/s, coast-dive at 60 m/s from about 264 blocks out
+mass 4.00, lift RCS on bottom, steering RCS on top (4 nozzles)
+BOOST: full lift straight up
+NOZZLE 1: pitch_x -9.35  roll_y +0.00  yaw_z -0.00
+NOZZLE 2: pitch_x +13.67  roll_y +0.00  yaw_z +0.00
+NOZZLE 3: pitch_x -2.77  roll_y -0.18  yaw_z -5.60
+NOZZLE 4: pitch_x -0.60  roll_y +0.05  yaw_z +12.24
+TURN: lift off, full lift measured 27.8 m/s2, height +35, climbing 34 m/s (t 2.1)
+CRUISE: full power toward target, 1067 blocks (t 4.0)
+DIVE (coast) at 66 blocks, 16 m/s, height +118 over target (t 57.4)
+ARRIVED: 13.7 blocks from target, 7 m/s, path 25 deg down
