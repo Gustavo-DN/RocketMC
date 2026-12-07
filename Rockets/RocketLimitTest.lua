@@ -76,7 +76,8 @@ local C = {
   TOP_MIN_T = 60,
   MIN_ALT = 30,
   RUN_RATE = 30,
-  LEASH = 10,
+  LEASH = 180,
+  LEASH_T = 8,
   RUN_THR_MIN = 0.2,
   TOP_GAIN = 2,
   MAX_T = 900,
@@ -93,6 +94,8 @@ local C = {
   FLIP_HI = 150,
   FLIP_LO = 40,
   DESC_V = 3,
+  KDH = 0.3,
+  DH_MAX = 2,
   STOP_VH = 2,
   LAND_T = 1,
   GROUND_TILT = 70,
@@ -587,8 +590,9 @@ local function run()
           aF, aL = aH * dot(hdir, fwd), aH * dot(hdir, rgt)
           if vh < C.STOP_VH then stage, st = "DESCEND", 0 note(string.format("STOPPED at %.0f %.0f %.0f, descending", pos.x, pos.y, pos.z)) end
         else
+          Iy = clamp(Iy + C.KIV * (-C.DESC_V - vel.y) * dt, -C.IY_MAX, C.IY_MAX)
           aY = C.GRAV + clamp(C.KVC * (-C.DESC_V - vel.y), -C.AY_MAX, C.AY_MAX) + Iy
-          aF, aL = clamp(-C.KCV * along, -C.AL_MAX, C.AL_MAX), clamp(-C.KCV * sideV, -C.AL_MAX, C.AL_MAX)
+          aF, aL = clamp(-C.KDH * along, -C.DH_MAX, C.DH_MAX), clamp(-C.KDH * sideV, -C.DH_MAX, C.DH_MAX)
           descT = descT + dt
           if descT > 3 and math.abs(vel.y) < 0.4 and vh < 1 then bad.land = bad.land + dt else bad.land = 0 end
           if bad.land > C.LAND_T then
@@ -638,7 +642,7 @@ local function run()
       local W = add(add(mul(fwd, aF), mul(rgt, aL)), mul(UP, aY))
       local want = unit(W)
       cmd = turnToward(cmd, want, math.rad(stage == "RUN" and C.RUN_RATE or C.CMD_RATE) * dt)
-      if stage == "RUN" and math.deg(math.acos(clamp(dot(cmd, nose), -1, 1))) > C.LEASH then cmd = turnToward(nose, cmd, math.rad(C.LEASH)) end
+      if stage == "RUN" and R.runT < C.LEASH_T and math.deg(math.acos(clamp(dot(cmd, nose), -1, 1))) > C.LEASH then cmd = turnToward(nose, cmd, math.rad(C.LEASH)) end
       if stage == "RUN" then
         thrAvg = clamp(math.max(aY / (R.tacc * math.max(nose.y, 0.02)), C.RUN_THR_MIN), 0.005, 1)
       else
@@ -658,7 +662,7 @@ local function run()
         while #hist > 2 and hist[1].t < R.runT - C.TOP_WIN do table.remove(hist, 1) end
         if along >= C.SPEED_LIMIT then stop("REACHED " .. C.SPEED_LIMIT .. " M/S", along, t)
         elseif pos.y < start.y + C.MIN_ALT then stop(string.format("TOO LOW (%.0f above start)", pos.y - start.y), along, t)
-        elseif err > C.ERR_HARD or bad.err > C.SPIN_T then stop(string.format("UNSTABLE: nose %.0f deg off", err), along, t)
+        elseif R.runT > C.LEASH_T and (err > C.ERR_HARD or bad.err > C.SPIN_T) then stop(string.format("UNSTABLE: nose %.0f deg off", err), along, t)
         elseif spin > C.SPIN_HARD or bad.spin > C.SPIN_T then stop(string.format("UNSTABLE: spinning %.2f rad/s", spin), along, t)
         elseif R.runT > C.TOP_MIN_T and R.runT - hist[1].t > C.TOP_WIN - 0.2 and along - hist[1].v < C.TOP_GAIN then stop(string.format("TOP SPEED (gained < %d m/s in %d s at full throttle)", C.TOP_GAIN, C.TOP_WIN), along, t)
         elseif S.abort then stop("STOPPED BY YOU", along, t)
