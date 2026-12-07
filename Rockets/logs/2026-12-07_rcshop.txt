@@ -1,0 +1,10 @@
+RCS HOP: LANDED
+START mass 4.00, lift RCS on bottom, steering RCS on top (4 nozzles)
+LIFTOFF at lift power 0.443, 3.0 s
+NOZZLE 1: pitch_x -5.26  roll_y +0.00  yaw_z +0.01 rad/s2 at full power
+NOZZLE 2: pitch_x +9.28  roll_y +0.00  yaw_z +0.00 rad/s2 at full power
+NOZZLE 3: pitch_x -3.33  roll_y -0.18  yaw_z -3.12 rad/s2 at full power
+NOZZLE 4: pitch_x -0.40  roll_y +0.03  yaw_z +5.06 rad/s2 at full power
+HOVER at +10 (t 9.9)
+DESCEND (t 19.9)
+LANDED, tilt 0 deg, 1.1 blocks from start
