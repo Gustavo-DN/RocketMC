@@ -1,6 +1,6 @@
 local C = {
   CLIMB = 80,
-  SPLASH_CLIMB = 150,
+  SPLASH_CLIMB = 100,
   DRAG_K = 0.09,
   PRED_DT = 0.05,
   PRED_N = 400,
@@ -13,10 +13,10 @@ local C = {
   LIFTOFF_VY = 0.4,
   LIFTOFF_DH = 0.3,
   LIFT_MAX = 1,
-  ID_SETTLE = 0.4,
+  ID_SETTLE = 0.2,
   ID_POWER = 0.3,
   ID_T = 0.15,
-  ID_GAP = 0.35,
+  ID_GAP = 0.25,
   ID_MIN = 0.05,
   KP = 2.0,
   KD = 2.2,
@@ -46,7 +46,15 @@ local C = {
   KVH = 0.5,
   CMD_RATE = 30,
   DIVE_RATE = 60,
-  V_CRUISE = 150,
+  V_CRUISE = 400,
+  BOOST_T = 1,
+  NO_LIFT_T = 2,
+  TURN_RATE = 120,
+  TURN_EL = 5,
+  TURN_ERR = 12,
+  TURN_SAFE_H = 15,
+  TURN_MAX_T = 4,
+  SLOW_MARGIN = 50,
   SPLASH_V = 60,
   SPLASH_ANG = 45,
   ARC_V = 120,
@@ -220,7 +228,7 @@ local function run()
   local idI, w0
   local iI = { x = 0, z = 0 }
   local landT, hoverT, hovSum, hovN = 0, 0, 0, 0
-  local tacc
+  local tacc, boostT, vy0, vyT0, waitTurn
   local cmd = { x = 0, y = 1, z = 0 }
   local prevTip, prevPos
   while true do
@@ -238,7 +246,7 @@ local function run()
     local spin = math.sqrt(om.x * om.x + om.z * om.z)
     local toT = { x = TGT.x - pos.x, y = 0, z = TGT.z - pos.z }
     local dh = math.sqrt(dot(toT, toT))
-    if (stage == "CLIMB" or stage == "HOVER" or stage == "ID") and h < 4 and (tilt > C.CUT_TILT or spin > C.CUT_SPIN) then
+    if (stage == "CLIMB" or stage == "HOVER" or stage == "ID" or stage == "TURN") and h < 4 and st > 1 and (tilt > C.CUT_TILT or spin > C.CUT_SPIN) then
       allOff()
       note(string.format("CUT near the ground: tilt %.0f spin %.1f", tilt, spin))
       save("CUT")
@@ -262,19 +270,20 @@ local function run()
     end
     prevPos = pos
     if stage == "LIFT" then
-      P.lift = math.min(P.lift + C.RAMP * dt, C.LIFT_MAX)
-      if vel.y > C.LIFTOFF_VY or h > C.LIFTOFF_DH then
-        hover = 0.85 * P.lift
-        note(string.format("LIFTOFF at lift power %.3f, %.1f s", P.lift, T))
-        stage, st, idI, w0 = "ID", 0, 1, nil
-      elseif P.lift >= C.LIFT_MAX and st > 12 then
-        allOff()
-        note("NO LIFTOFF at full lift power")
-        save("NO LIFTOFF")
-        return
-      end
+      P.lift = 1
+      stage, st, idI, w0, hover = "ID", 0, 1, nil, 0.4
+      note("BOOST: full lift straight up")
     else
       if stage == "ID" then
+        P.lift = 1
+        if (boostT or 0) > C.NO_LIFT_T and h < 0.5 then
+          allOff()
+          note("NO LIFTOFF at full lift power")
+          save("NO LIFTOFF")
+          return
+        end
+        boostT = (boostT or 0) + dt
+        if h > 0.3 and not vy0 then vy0, vyT0 = vel.y, boostT end
         local k = st - C.ID_SETTLE
         for i = 1, steerN do P.noz[i] = 0 end
         if k >= 0 then
@@ -295,14 +304,33 @@ local function run()
                 stage, st, A = "DESCEND", 0, nil
                 note("STEERING MAP INCOMPLETE: landing")
               else
-                stage, st = "CLIMB", 0
+                waitTurn = true
               end
             end
           end
         end
       end
+      if stage == "ID" and waitTurn and boostT >= C.BOOST_T then
+        local tb = boostT - (vyT0 or 0)
+        tacc = clamp((vel.y - (vy0 or 0)) / math.max(tb, 0.2) + C.GRAV, C.GRAV * 1.2, 200)
+        stage, st = "TURN", 0
+        note(string.format("TURN: lift off, full lift measured %.1f m/s2, height +%.0f, climbing %.0f m/s (t %.1f)", tacc, h, vel.y, T))
+      end
       local W
-      if stage == "CLIMB" or stage == "HOVER" or stage == "DESCEND" or stage == "ID" then
+      if stage == "TURN" then
+        local dir = dh > 1 and mul(toT, 1 / dh) or { x = 1, y = 0, z = 0 }
+        local el = math.asin(clamp(C.GRAV / tacc, 0, 1)) + math.rad(C.TURN_EL)
+        local want = unit(add(mul(dir, math.cos(el)), { x = 0, y = math.sin(el), z = 0 }))
+        cmd = turnToward(cmd, want, math.rad(C.TURN_RATE) * dt)
+        P.lift = 0
+        local errW = math.deg(math.acos(clamp(dot(nose, want), -1, 1)))
+        if errW < C.TURN_ERR or (vel.y < 0 and h < C.TURN_SAFE_H) or st > C.TURN_MAX_T then
+          stage, st = "CRUISE", 0
+          note(string.format("CRUISE: full power toward target, %.0f blocks (t %.1f)", dh, T))
+          save("CRUISE")
+        end
+      elseif stage == "CLIMB" or stage == "HOVER" or stage == "DESCEND" or stage == "ID" then
+        if stage == "ID" then hover = P.lift end
         local vyT = 0.5
         if stage == "CLIMB" then
           vyT = math.min(C.CLIMB_V, math.sqrt(2 * 0.8 * math.max(cruiseY - pos.y, 0)))
@@ -330,7 +358,7 @@ local function run()
         Iv = clamp(Iv + C.KIV * (vyT - vel.y) * dt, -5, 5)
         local ay = C.GRAV + clamp(C.KV * (vyT - vel.y), -4, 4) + Iv
         hover = clamp(hover, 0.01, 1)
-        P.lift = clamp(hover * ay / C.GRAV / math.max(nose.y, 0.5), 0, 1)
+        P.lift = stage == "ID" and 1 or clamp(hover * ay / C.GRAV / math.max(nose.y, 0.5), 0, 1)
         local ax = clamp(-C.KHV * vel.x, -C.H_MAX, C.H_MAX)
         local az = clamp(-C.KHV * vel.z, -C.H_MAX, C.H_MAX)
         if stage ~= "DESCEND" then
@@ -344,7 +372,7 @@ local function run()
         if stage == "CRUISE" then
           Iz = clamp(Iz - C.KIZ * altE * dt, -4, 4)
           local aY = C.GRAV + clamp(-C.KZ * altE - C.KVZ * vel.y, -5, 5) + Iz
-          local vDes = math.min(C.V_CRUISE, math.sqrt(V_APP * V_APP + 2 * C.DRAG_DEC * math.max(dh - dRange, 0)))
+          local vDes = math.min(C.V_CRUISE, V_APP + C.DRAG_K * math.max(dh - dRange - C.SLOW_MARGIN, 0))
           local dir = dh > 1 and mul(toT, 1 / dh) or { x = 0, y = 0, z = 0 }
           local hvv = { x = vel.x, y = 0, z = vel.z }
           local aH = mul(add(mul(dir, vDes), mul(hvv, -1)), C.KVH)
@@ -383,7 +411,7 @@ local function run()
         P.lift = clamp(liftP, 0, 1)
       end
       if stage ~= "ID" and A then
-        local fast = stage == "CRUISE" or stage == "DIVE" or stage == "BRAKE"
+        local fast = stage == "CRUISE" or stage == "DIVE" or stage == "BRAKE" or stage == "TURN"
         local kp, kd = fast and C.KP_FAST or C.KP, fast and C.KD_FAST or C.KD
         local emax, amax = fast and C.ERR_MAX_FAST or C.ERR_MAX, fast and C.ALPHA_MAX_FAST or C.ALPHA_MAX
         local d = unit(toBody(w, u, cmd))
