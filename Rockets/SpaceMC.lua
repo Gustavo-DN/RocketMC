@@ -49,6 +49,7 @@ local C = {
   DIVE_H = 40,
   DROP_DONE = 250,
   DROP_V = 12,
+  IMPACT_DV = 15,
   DIVE_PUSH = 6,
   DIVE_STRAIGHT_T = 0.8,
   H_DIVE = 15,
@@ -392,7 +393,7 @@ local function run()
   local iI = { x = 0, z = 0 }
   local gI, gThr, G, Mg, rI = nil, 0, false, {}, { x = 0, z = 0 }
   local flipA, flipCmd, fwdB, dropA = nil, nil, nil, 0
-  local kE, prevVh, vhNow = C.DRAG_K, nil, nil
+  local kE, prevVh, vhNow, prevSpeed = C.DRAG_K, nil, nil, nil
   local aG, gA = { x = 0, z = 0 }, { x = 0, y = 0 }
   local landT, hopT, lieT, stuckT, gSatT = 0, 0, 0, 0, 0
   local cmd = nose
@@ -439,6 +440,16 @@ local function run()
     if abort and stage ~= "BRAKE" and stage ~= "APPROACH" and stage ~= "TRANSFER" and stage ~= "SINK" and stage ~= "STOP" then
       note(string.format("ABORT at %.1f m/s: braking and landing below", speed))
       stage, st, MODE = "STOP", 0, "ABORT"
+    end
+    local hit = (stage == "DROP" or stage == "RUNIN") and prevSpeed and prevSpeed - speed > C.IMPACT_DV and math.abs(pos.y - TGT.y) < C.GROUND_H
+    local preSpeed = prevSpeed
+    prevSpeed = speed
+    if hit then
+      allOff()
+      note(string.format("ARRIVED (impact): %.1f blocks from target, %.0f m/s before impact, nose %.0f deg from vertical, fuel used %s mB",
+        dh, preSpeed, tilt, (fuel0 and P.fuel) and tostring(fuel0 - P.fuel) or "?"))
+      save("ARRIVED")
+      return
     end
     if (stage == "DIVE" or stage == "CRUISE" or stage == "RUNIN" or stage == "DROP") and MODE ~= "NET" and prevPos and prevPos.y > TGT.y and pos.y <= TGT.y then
       local f = (prevPos.y - TGT.y) / math.max(prevPos.y - pos.y, 1e-6)
