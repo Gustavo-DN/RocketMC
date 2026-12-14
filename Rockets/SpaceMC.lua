@@ -99,6 +99,17 @@ local C = {
   LOG = "spacemc.log",
   OUT = "spacemc.txt",
   LOG_DT = 0.25,
+  POP_VY = 15,
+  POP_H = 6,
+  COLD_EL_ADD = 15,
+  COLD_EL_MIN = 15,
+  COLD_ERR = 15,
+  RELIGHT_H = 4,
+  COAST_MAX = 3,
+  COAST_NEED = 0.7,
+  BURN_V = 60,
+  BURN_RAMP = 0.3,
+  BURN_OK = 30,
   G_ID = 0.27,
   G_ID_T = 0.3,
   G_ID_GAP = 0.5,
@@ -153,13 +164,14 @@ end
 local args = { ... }
 if type(args[1]) == "table" then args = {} end
 local MODE = tostring(args[4] or args[1] or ""):upper()
+local COLD = tostring(args[5] or ""):upper() == "COLD"
 local TGT
 if MODE == "HOP" then
   TGT = nil
 else
   TGT = { x = tonumber(args[1]), y = tonumber(args[2]), z = tonumber(args[3]) }
   if not (TGT.x and TGT.y and TGT.z) or (MODE ~= "SPLASH" and MODE ~= "ARC" and MODE ~= "NET") then
-    print("Usage: SpaceMC <x> <y> <z> SPLASH|ARC|NET")
+    print("Usage: SpaceMC <x> <y> <z> SPLASH|ARC|NET [COLD]")
     print("       SpaceMC HOP   (test: hop and land)")
     print("y = water surface, slime top or net height")
     return
@@ -405,7 +417,7 @@ local function run()
       return
     end
     local low = math.abs(h) < C.GROUND_H or math.abs(pos.y - TGT.y) < C.GROUND_H
-    if low and stage ~= "BOOST" and speed < 1 and tilt > C.CUT_TILT then lieT = lieT + dt else lieT = 0 end
+    if low and stage ~= "BOOST" and stage ~= "COAST" and stage ~= "BURN" and speed < 1 and tilt > C.CUT_TILT then lieT = lieT + dt else lieT = 0 end
     if low and (stage == "TRANSFER" or stage == "SINK") and speed < 0.3 and P.thr > C.STUCK_K * C.GRAV / tacc then stuckT = stuckT + dt else stuckT = 0 end
     if lieT > C.LIE_T or stuckT > C.STUCK_T then
       allOff()
@@ -431,7 +443,7 @@ local function run()
     local W
     if stage == "BOOST" then
       local hop = MODE == "HOP" or MODE == "ABORT"
-      local vyB = hop and math.min(C.BOOST_VY, math.sqrt(2 * 0.7 * C.GRAV * math.max(C.HOP_H - h, 0))) or C.GO_VY
+      local vyB = hop and math.min(C.BOOST_VY, math.sqrt(2 * 0.7 * C.GRAV * math.max(C.HOP_H - h, 0))) or (COLD and math.max(C.POP_VY, 1.5 * C.GRAV) or C.GO_VY)
       if h <= 0.3 then
         if boostT > 0.5 then Ib = Ib + C.LIFT_RAMP * dt end
       else
@@ -468,6 +480,9 @@ local function run()
               A = nil
               note("STEERING MAP INCOMPLETE: landing straight down")
               stage, st, MODE = "SINK", 0, "ABORT"
+            elseif COLD then
+              waitTurn = true
+              note("GIMBAL test skipped (COLD launch): RCS steering only")
             elseif eng.noGimbal then
               waitTurn = true
               note("GIMBAL not available (engine via ship API): RCS steering only")
@@ -507,18 +522,41 @@ local function run()
           end
         end
       end
-      if waitTurn and boostT >= C.BOOST_T and vy0 and (hop or h >= C.GO_H) then
+      if waitTurn and boostT >= C.BOOST_T and vy0 and (hop or (COLD and h >= C.POP_H and vel.y >= C.COAST_NEED * C.GRAV) or (not COLD and h >= C.GO_H)) then
         local tb = math.max(boostT - vyT0, 0.2)
         tacc = clamp(((vel.y - vy0) / tb + C.GRAV) / math.max(thrSum / tb, 0.02), C.GRAV * 1.2, 400)
         note(string.format("THRUST %.1f m/s2 at full throttle (hover %.2f), height +%.0f, climbing %.0f m/s (t %.1f)", tacc, C.GRAV / tacc, h, vel.y, T))
         if MODE == "HOP" then
           stage, st, Iv = "TRANSFER", 0, 0
           netY = start.y + C.HOP_H
+        elseif COLD then
+          stage, st = "COAST", 0
+          note(string.format("COAST: engine off, pointing at the target (t %.1f)", T))
         else
           stage, st = "TURN", 0
         end
       end
       cmd = { x = 0, y = 1, z = 0 }
+    elseif stage == "COAST" or stage == "BURN" then
+      local el = math.max(math.rad(C.COLD_EL_MIN), math.asin(clamp(C.GRAV / tacc, 0, 1)) + math.rad(C.COLD_EL_ADD))
+      local aim = dh > 1 and unit(add(mul(dir, math.cos(el)), { x = 0, y = math.sin(el), z = 0 })) or { x = 0, y = 1, z = 0 }
+      if stage == "COAST" then
+        cmd = turnToward(cmd, aim, math.rad(C.TURN_RATE) * dt)
+        P.thr = 0
+        local err = math.deg(math.acos(clamp(dot(nose, aim), -1, 1)))
+        local why = err < C.COLD_ERR and "aimed" or ((h < C.RELIGHT_H and vel.y < 0) and "SAFETY RELIGHT (too low)" or (st > C.COAST_MAX and "coast time limit" or nil))
+        if why then
+          stage, st = "BURN", 0
+          note(string.format("BURN: full power, %s, %.0f deg off, height +%.1f (t %.1f)", why, err, h, T))
+        end
+      else
+        if math.deg(math.acos(clamp(dot(nose, aim), -1, 1))) < C.BURN_OK then W = mul(aim, tacc) else W = { x = 0, y = C.GRAV + 10, z = 0 } end
+        if pos.y >= cruiseY - C.LOW_ALT or vh >= math.min(C.BURN_V, C.V_BASE + C.V_PER_BLOCK * dist0) then
+          stage, st = "CRUISE", 0
+          note(string.format("CRUISE: %.0f blocks to go, %.0f m/s, height +%.0f (t %.1f)", dh, speed, h, T))
+          save("CRUISE")
+        end
+      end
     elseif stage == "TURN" then
       local el = math.asin(clamp(C.GRAV / tacc, 0, 1)) + math.rad(C.TURN_EL)
       local want = unit(add(mul(dir, math.cos(el)), { x = 0, y = math.sin(el), z = 0 }))
@@ -671,18 +709,19 @@ local function run()
     if W then
       local want = unit(W)
       if stage ~= "DIVE" and not flipCmd and dot(cmd, want) < C.VIA_UP and cmd.x * want.x + cmd.z * want.z < 0 then want = turnToward(cmd, { x = 0, y = 1, z = 0 }, math.rad(C.DIVE_RATE) * dt) end
-      cmd = turnToward(cmd, want, math.rad((stage == "DIVE" or (stage == "BRAKE" and MODE ~= "ARC")) and C.DIVE_RATE or C.CMD_RATE) * dt)
+      cmd = turnToward(cmd, want, math.rad((stage == "DIVE" or stage == "BURN" or (stage == "BRAKE" and MODE ~= "ARC")) and C.DIVE_RATE or C.CMD_RATE) * dt)
       if stage == "TRANSFER" or stage == "SINK" or stage == "STOP" then cmd = want end
       if flipCmd then cmd = flipCmd end
       local liftP = dot(W, nose) / tacc
       if flipCmd then liftP = clamp(liftP, 0, C.FLIP_THR) end
+      if stage == "BURN" then liftP = liftP * math.min(1, st / C.BURN_RAMP) end
       if stage == "DIVE" and dot(W, W) < 0.01 then liftP = 0 end
       if stage ~= "DIVE" and nose.y > 0.05 then liftP = math.min(liftP, (W.y + C.VY_MARGIN) / (tacc * nose.y)) end
       P.thr = clamp(liftP, 0, 1)
     end
     local idQuiet = stage == "BOOST" and not waitTurn and not gI
     if A and A[steerN] and not idQuiet then
-      local fast = stage == "CRUISE" or stage == "DIVE" or stage == "BRAKE" or stage == "TURN" or stage == "STOP" or stage == "APPROACH"
+      local fast = stage == "COAST" or stage == "BURN" or stage == "CRUISE" or stage == "DIVE" or stage == "BRAKE" or stage == "TURN" or stage == "STOP" or stage == "APPROACH"
       local kp, kd = fast and C.KP_FAST or C.KP, fast and C.KD_FAST or C.KD
       local emax, amax = fast and C.ERR_MAX_FAST or C.ERR_MAX, fast and C.ALPHA_MAX_FAST or C.ALPHA_MAX
       local d = unit(rf(toBody(w, u, cmd)))

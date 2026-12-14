@@ -22,6 +22,10 @@ local DV0 = tonumber(os.getenv("DV0") or 55)
 local FRICV = tonumber(os.getenv("FRICV") or 0)
 local GHOLD = tonumber(os.getenv("GHOLD") or 0)
 local SIDEWAYS = os.getenv("SIDEWAYS") ~= nil
+GRAVITY = tonumber(os.getenv("GRAVITY") or 10.5)
+GPAD = tonumber(os.getenv("GPAD") or GRAVITY)
+GPAD_H = tonumber(os.getenv("GPAD_H") or 0)
+SIMG = GRAVITY
 local FWD = PLANE and { x = 0, y = 0, z = 1 } or (SIDEWAYS and { x = 1, y = 0, z = 0 } or { x = 0, y = 1, z = 0 })
 local INER = tonumber(os.getenv("INERTIA") or (PLANE and 3.15 or 15.57))
 local TACC = tonumber(os.getenv("TACC") or 427 / MASS)
@@ -49,6 +53,7 @@ local h0 = math.rad(tonumber(os.getenv("HEAD") or 20))
 local shuttle = MODE == "SHUTTLE"
 S = { pos = { x = 0, y = shuttle and SY or GROUND, z = 0 }, vel = PLANE and { x = SV * math.sin(h0), y = tonumber(os.getenv("SVY") or 0), z = SV * math.cos(h0) } or { x = 0, y = shuttle and SV or 0, z = 0 }, om = { x = 0, y = 0, z = 0 },
   q = { w = math.cos(h0 / 2), x = 0, y = math.sin(h0 / 2), z = 0 }, attached = shuttle, maxTilt = 0, maxSpin = 0, maxV = 0 }
+S.y0 = S.pos.y
 local p0 = math.rad(tonumber(os.getenv("PITCH0") or 0))
 if p0 ~= 0 then S.q = qmul(S.q, { w = math.cos(-p0 / 2), x = math.sin(-p0 / 2), y = 0, z = 0 }) end
 if SIDEWAYS then S.q = qmul(S.q, { w = math.cos(math.pi / 4), x = 0, y = 0, z = math.sin(math.pi / 4) }) end
@@ -127,7 +132,8 @@ local function phys(dt)
   local inWater = pool and S.pos.y < TY
   local dk = inWater and 4 or DRAGK
   S.vel.x = S.vel.x + (f.x - dk * S.vel.x) * dt
-  S.vel.y = S.vel.y + (f.y - 10.5 - dk * S.vel.y) * dt
+  SIMG = (S.pos.y - S.y0 < GPAD_H) and GPAD or GRAVITY
+  S.vel.y = S.vel.y + (f.y - SIMG - dk * S.vel.y) * dt
   S.vel.z = S.vel.z + (f.z - dk * S.vel.z) * dt
   local tip0 = { x = S.pos.x + nose.x * NOSE, y = S.pos.y + nose.y * NOSE, z = S.pos.z + nose.z * NOSE }
   local tipY0 = tip0.y
