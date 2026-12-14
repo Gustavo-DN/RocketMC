@@ -1,0 +1,19 @@
+SPACEMC NET: LANDED
+START NET to 2000 -59 4000: 1006 blocks. Nose = body -x, inertia 3.39 23.48 23.49, mass 8.27
+engine right, steering RCS ship 20481031,128,20487176 (4 nozzles), tank left, gravity 11.00
+BOOST
+NOZZLE 1: pitch +7.01  roll +0.01  yaw +0.02 rad/s2
+NOZZLE 2: pitch -11.14  roll -0.00  yaw -0.00 rad/s2
+NOZZLE 3: pitch +1.76  roll -0.11  yaw +5.92 rad/s2
+NOZZLE 4: pitch +0.90  roll +0.15  yaw -9.71 rad/s2
+GIMBAL X: pitch +1.6  yaw +18.2 rad/s2 per unit gimbal at full throttle
+GIMBAL Y: pitch -17.2  yaw -0.0 rad/s2 per unit gimbal at full throttle
+GIMBAL steering ON (slow part), RCS fast part
+THRUST 80.8 m/s2 at full throttle (hover 0.14), height +70, climbing 13 m/s (t 6.1)
+CRUISE: full power, 1002 blocks to go (t 8.7)
+BRAKE at 128 blocks, 85 m/s (to 0 m/s), drag 0.54 /s (t 44.4)
+RETRO burn at 10 m/s, 5 blocks (t 47.3)
+GIMBAL OFF: saturated 1.5 s with 69 deg error, RCS only (t 47.3)
+TRANSFER: 5 blocks from the net (t 47.8)
+SINK onto the net from +28 (t 68.0)
+LANDED at 2000 -58 3999: 0.6 blocks from target, tilt 0 deg, fuel used 352 mB
