@@ -1,0 +1,7 @@
+RADAR back (create_radar:plane_radar), range 256, at 2005.5 -58.5 3995.5
+5 track(s):
+  id=56324294-a60f-475d-b471-8b37922118c4 category="ANIMAL" type=entity.minecraft.sheep pos 1986.2 -60.0 4116.2 vel 0.00 -0.08 0.00 scanned 306866
+  id=b60e40bc-adaf-4f47-8b27-426463b37071 category="SABLE" type=Sable:ship pos 1999.4 -57.5 4001.5 vel 0.00 0.00 0.00 scanned 306866
+  id=424e21dc-1b28-4a73-af15-389f3c62b536 category="ANIMAL" type=entity.minecraft.sheep pos 1977.8 -60.0 4108.2 vel 0.00 -0.08 0.00 scanned 306866
+  id=6e9e50ab-9c13-4dcd-b655-f18ce28d8166 category="ANIMAL" type=entity.minecraft.sheep pos 1978.8 -60.0 4122.2 vel 0.00 -0.08 0.00 scanned 306866
+  id=9f1ca9cb-4f7a-48d3-9966-fa3f4d1104a0 category="ANIMAL" type=entity.minecraft.sheep pos 1958.8 -60.0 4109.3 vel 0.00 -0.08 0.00 scanned 306866

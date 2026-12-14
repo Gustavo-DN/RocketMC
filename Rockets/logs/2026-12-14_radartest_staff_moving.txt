@@ -1,0 +1,6 @@
+RADAR back (create_radar:plane_radar), range 256, at 2006.5 -56.5 3990.5
+1 track(s) matching 'sable':
+  id=b60e40bc-adaf-4f47-8b27-426463b37071 category="SABLE" type=Sable:ship pos 1998.2 -49.3 3999.7 vel 0.00 -0.00 0.00 scanned 309926
+Recording 40 s...
+TRACK SUMMARY (reads, position updates, mean/max time between updates, prediction error, velocity vs position-derived):
+  SABLE (b60e40bc-adaf-4f47-8b27-426463b37071): 365 reads, 300 updates, every 0.12 s (max 0.36), pred err 0.38 blocks, vel diff 3.82 m/s
