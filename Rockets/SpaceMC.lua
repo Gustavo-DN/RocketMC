@@ -47,6 +47,24 @@ local C = {
   SKIM_EL = 3,
   SKIM_T = 0,
   DIVE_H = 40,
+  DOCK_GO_H = 15,
+  DOCK_DY = 4,
+  DOCK_LEAD = 0,
+  DOCK_VMAX = 120,
+  DOCK_K = 0.4,
+  DOCK_A = 15,
+  DOCK_KV = 0.7,
+  DOCK_KI = 0.2,
+  DOCK_AH0 = 8,
+  DOCK_AHK = 0.5,
+  DOCK_IMAX = 8,
+  DOCK_TILT = 75,
+  LATCH_ON_R = 7,
+  DOCK_MASS = 0.15,
+  OWN_R = 8,
+  TV_TAU = 0.4,
+  LOST_WAIT = 3,
+  LOST_LAND = 30,
   DROP_DONE = 250,
   DROP_V = 12,
   IMPACT_DV = 15,
@@ -179,13 +197,15 @@ if MODE == "ARC" then MODE = "DIVE" end
 local NETLIKE = MODE == "NET" or MODE == "DIVE"
 local COLD = tostring(args[5] or ""):upper() == "COLD"
 local TGT
-if MODE == "HOP" then
+local DOCK_ID = MODE == "DOCK" and args[2] and tostring(args[2]) or nil
+if MODE == "HOP" or MODE == "DOCK" then
   TGT = nil
 else
   TGT = { x = tonumber(args[1]), y = tonumber(args[2]), z = tonumber(args[3]) }
   if not (TGT.x and TGT.y and TGT.z) or (MODE ~= "SPLASH" and MODE ~= "DIVE" and MODE ~= "NET") then
     print("Usage: SpaceMC <x> <y> <z> SPLASH|DIVE|NET [COLD]")
     print("       SpaceMC HOP   (test: hop and land)")
+    print("       SpaceMC DOCK [id]   (catch a ship seen by the radar)")
     print("y = water surface, slime top or net height")
     return
   end
@@ -243,9 +263,17 @@ if not eng and engId then
   }
 end
 if not eng then print("No liquid vector thruster found.") return end
+local radar, radarSide
+for _, n in ipairs(peripheral.getNames()) do
+  local okm, ms = pcall(peripheral.getMethods, n)
+  if okm and type(ms) == "table" then
+    for _, m in ipairs(ms) do if m == "getTracks" and not radar then radar, radarSide = peripheral.wrap(n), n end end
+  end
+end
+if MODE == "DOCK" and not radar then print("DOCK needs a radar (getTracks) next to the computer.") return end
 if not steer then print("No multi-nozzle RCS found (steering), not even through the ship API.") return end
 
-local P = { thr = 0, eT = 0, gx = 0, gy = 0, eX = 0, eY = 0, noz = {}, fuel = nil, nextFuel = 0 }
+local P = { thr = 0, eT = 0, gx = 0, gy = 0, eX = 0, eY = 0, noz = {}, fuel = nil, nextFuel = 0, latch = false }
 for i = 1, steerN do P.noz[i] = 0 end
 local pos, w, u, vel, om, loopMs
 local function tick()
@@ -273,6 +301,21 @@ local function tick()
     end
   else
     for i = 1, steerN do fns[#fns + 1] = function() pcall(steer.p.setNozzlePowerNormalized, i, P.noz[i]) end end
+  end
+  if MODE == "DOCK" and radar then
+    fns[#fns + 1] = function()
+      local ok, tr = pcall(radar.getTracks)
+      if ok and type(tr) == "table" then P.tracks = tr end
+    end
+    fns[#fns + 1] = function()
+      local ok, m = pcall(sublevel.getMass)
+      if ok and type(m) == "number" then P.mass = m end
+    end
+  end
+  if radar and P.latchSent ~= P.latch then
+    local want = P.latch
+    fns[#fns + 1] = function() pcall(redstone.setOutput, radarSide, want) end
+    P.latchSent = want
   end
   local t = now()
   if t >= P.nextFuel then
@@ -360,7 +403,7 @@ local function run()
   local nose = rotate(w, u, NB)
   if nose.y < math.cos(math.rad(C.START_TILT)) then error("Stand the rocket upright first", 0) end
   local start = pos
-  if MODE == "HOP" then TGT = { x = start.x, y = start.y, z = start.z } end
+  if MODE == "HOP" or MODE == "DOCK" then TGT = { x = start.x, y = start.y, z = start.z } end
   local dist0 = math.sqrt((TGT.x - start.x) ^ 2 + (TGT.z - start.z) ^ 2)
   if dist0 > C.MAX_DIST then error(string.format("Target %.0f blocks away (max %d)", dist0, C.MAX_DIST), 0) end
   local cruiseY = math.max(start.y, TGT.y) + (MODE == "DIVE" and C.ARC_CLIMB or C.CLIMB)
@@ -395,6 +438,8 @@ local function run()
   local gI, gThr, G, Mg, rI = nil, 0, false, {}, { x = 0, z = 0 }
   local flipA, flipCmd, fwdB, dropA = nil, nil, nil, 0
   local kE, prevVh, vhNow, prevSpeed = C.DRAG_K, nil, nil, nil
+  local ownId, tgtId, tgtP, tgtV, tgtT, lostT, ownOff = nil, nil, nil, nil, 0, 0, { x = 0, y = 0, z = 0 }
+  local Id, dockE = { x = 0, y = 0, z = 0 }, 1000
   local aG, gA = { x = 0, z = 0 }, { x = 0, y = 0 }
   local landT, hopT, lieT, stuckT, gSatT = 0, 0, 0, 0, 0
   local cmd = nose
@@ -469,6 +514,17 @@ local function run()
     end
     prevPos = pos
     local W
+    if stage == "BOOST" and MODE == "DOCK" and not ownId then
+      local bd
+      for _, k in pairs(P.tracks or {}) do
+        if type(k) == "table" and (tostring(k.entityType):lower():find("ship", 1, true) or tostring(k.category):upper() == "SABLE") then
+          local kp = v3(k.position)
+          local d = math.sqrt((kp.x - pos.x) ^ 2 + (kp.y - pos.y) ^ 2 + (kp.z - pos.z) ^ 2)
+          if d < C.OWN_R and (not bd or d < bd) then ownId, bd, ownOff = tostring(k.id or ""), d, add(kp, mul(pos, -1)) end
+        end
+      end
+      if ownId then note(string.format("OWN ship on radar: id %s, radar centre %.1f %.1f %.1f from the pose", ownId, ownOff.x, ownOff.y, ownOff.z)) end
+    end
     if stage == "BOOST" then
       local hop = MODE == "HOP" or MODE == "ABORT"
       local vyB = hop and math.min(C.BOOST_VY, math.sqrt(2 * 0.7 * C.GRAV * math.max(C.HOP_H - h, 0))) or (COLD and math.max(C.POP_VY, 1.5 * C.GRAV) or C.GO_VY)
@@ -508,9 +564,9 @@ local function run()
               A = nil
               note("STEERING MAP INCOMPLETE: landing straight down")
               stage, st, MODE = "SINK", 0, "ABORT"
-            elseif COLD then
+            elseif COLD or MODE == "DOCK" then
               waitTurn = true
-              note("GIMBAL test skipped (COLD launch): RCS steering only")
+              note("GIMBAL test skipped (" .. (COLD and "COLD launch" or "DOCK") .. "): RCS steering only")
             elseif eng.noGimbal then
               waitTurn = true
               note("GIMBAL not available (engine via ship API): RCS steering only")
@@ -550,13 +606,16 @@ local function run()
           end
         end
       end
-      if waitTurn and boostT >= C.BOOST_T and vy0 and (hop or (COLD and h >= C.POP_H and vel.y >= C.COAST_NEED * C.GRAV) or (not COLD and h >= C.GO_H)) then
+      if waitTurn and boostT >= C.BOOST_T and vy0 and (hop or (COLD and h >= C.POP_H and vel.y >= C.COAST_NEED * C.GRAV) or (not COLD and h >= (MODE == "DOCK" and C.DOCK_GO_H or C.GO_H))) then
         local tb = math.max(boostT - vyT0, 0.2)
         tacc = clamp(((vel.y - vy0) / tb + C.GRAV) / math.max(thrSum / tb, 0.02), C.GRAV * 1.2, 400)
         note(string.format("THRUST %.1f m/s2 at full throttle (hover %.2f), height +%.0f, climbing %.0f m/s (t %.1f)", tacc, C.GRAV / tacc, h, vel.y, T))
         if MODE == "HOP" then
           stage, st, Iv = "TRANSFER", 0, 0
           netY = start.y + C.HOP_H
+        elseif MODE == "DOCK" then
+          stage, st = "CHASE", 0
+          note(string.format("CHASE: looking for the target%s (t %.1f)", DOCK_ID and (" id " .. DOCK_ID) or "", T))
         elseif COLD then
           stage, st = "COAST", 0
           note(string.format("COAST: engine off, pointing at the target (t %.1f)", T))
@@ -565,6 +624,72 @@ local function run()
         end
       end
       cmd = { x = 0, y = 1, z = 0 }
+    elseif stage == "CHASE" then
+      local best, bd
+      for _, k in pairs(P.tracks or {}) do
+        if type(k) == "table" and ownId and tostring(k.id or "") == ownId then ownOff = add(v3(k.position), mul(pos, -1)) end
+      end
+      local me = add(pos, ownOff)
+      for _, k in pairs(P.tracks or {}) do
+        if type(k) == "table" and (tostring(k.entityType):lower():find("ship", 1, true) or tostring(k.category):upper() == "SABLE") then
+          local kp, kid = v3(k.position), tostring(k.id or "")
+          local d = math.sqrt((kp.x - me.x) ^ 2 + (kp.y - me.y) ^ 2 + (kp.z - me.z) ^ 2)
+          local ok = kid ~= ownId
+          if tgtId then ok = kid == tgtId
+          elseif DOCK_ID then ok = kid:sub(1, #DOCK_ID) == DOCK_ID
+          elseif not ownId then ok = d > C.OWN_R end
+          if ok and (not bd or d < bd) then best, bd = k, d end
+        end
+      end
+      if best then
+        local kp = v3(best.position)
+        if not tgtId then
+          tgtId = tostring(best.id or "")
+          note(string.format("TARGET locked: id %s, %.0f blocks away (t %.1f)", tgtId, bd, T))
+        end
+        if not tgtP then tgtP, tgtT, tgtV = kp, T, { x = 0, y = 0, z = 0 }
+        elseif (kp.x - tgtP.x) ^ 2 + (kp.y - tgtP.y) ^ 2 + (kp.z - tgtP.z) ^ 2 > 1e-8 then
+          local dtp = T - tgtT
+          if dtp > 0.02 then
+            local f = math.min(1, dtp / C.TV_TAU)
+            tgtV = add(tgtV, mul(add(mul(add(kp, mul(tgtP, -1)), 1 / dtp), mul(tgtV, -1)), f))
+          end
+          tgtP, tgtT = kp, T
+        end
+        lostT = 0
+      else
+        lostT = lostT + dt
+      end
+      local vdes = { x = 0, y = 0, z = 0 }
+      if tgtP and lostT < C.LOST_WAIT then
+        local pp = add(tgtP, mul(tgtV, T - tgtT + C.DOCK_LEAD))
+        local e = add({ x = pp.x, y = pp.y - C.DOCK_DY, z = pp.z }, mul(me, -1))
+        local em = math.sqrt(dot(e, e))
+        dockE = em
+        vdes = tgtV
+        if em > 0.01 then vdes = add(tgtV, mul(e, math.min(C.DOCK_VMAX, C.DOCK_K * em, math.sqrt(2 * C.DOCK_A * em)) / em)) end
+        local near = math.sqrt((pp.x - me.x) ^ 2 + (pp.y - me.y) ^ 2 + (pp.z - me.z) ^ 2) < C.LATCH_ON_R
+        if near and not P.latch then note(string.format("LATCH ON: %.1f blocks from the target point (t %.1f)", em, T)) end
+        P.latch = near
+      elseif lostT >= C.LOST_LAND then
+        P.latch = false
+        note(string.format("TARGET LOST for %.0f s: landing (t %.1f)", lostT, T))
+        stage, st, MODE = "STOP", 0, "ABORT"
+      end
+      local dv = add(vdes, mul(vel, -1))
+      Id = { x = clamp(Id.x + C.DOCK_KI * dv.x * dt, -C.DOCK_IMAX, C.DOCK_IMAX), y = clamp(Id.y + C.DOCK_KI * dv.y * dt, -C.DOCK_IMAX, C.DOCK_IMAX), z = clamp(Id.z + C.DOCK_KI * dv.z * dt, -C.DOCK_IMAX, C.DOCK_IMAX) }
+      local a = add(add(mul(dv, C.DOCK_KV), mul(vdes, clamp(kE, 0, 2))), Id)
+      a.y = clamp(a.y, -0.8 * C.GRAV, C.UP_MAX)
+      local ah = math.sqrt(a.x * a.x + a.z * a.z)
+      local lim = math.min(math.tan(math.rad(C.DOCK_TILT)) * (C.GRAV + a.y), math.sqrt(math.max((0.95 * tacc) ^ 2 - (C.GRAV + a.y) ^ 2, 0)), C.DOCK_AH0 + C.DOCK_AHK * dockE + clamp(kE, 0, 2) * math.sqrt(vdes.x * vdes.x + vdes.z * vdes.z))
+      if ah > lim then a.x, a.z = a.x * lim / ah, a.z * lim / ah end
+      W = { x = a.x, y = C.GRAV + a.y, z = a.z }
+      if P.mass and mass and P.mass > mass * (1 + C.DOCK_MASS) then
+        allOff()
+        note(string.format("DOCKED: mass %.1f -> %.1f, latch stays on (t %.1f)", mass, P.mass, T))
+        save("DOCKED")
+        return
+      end
     elseif stage == "RUNIN" or stage == "SKIM" then
       if stage == "RUNIN" then
         local L = unit({ x = TGT.x - pos.x, y = TGT.y - pos.y, z = TGT.z - pos.z })
@@ -793,8 +918,8 @@ local function run()
     end
     if W then
       local want = unit(W)
-      if stage ~= "DIVE" and stage ~= "DROP" and not flipCmd and dot(cmd, want) < C.VIA_UP and cmd.x * want.x + cmd.z * want.z < 0 then want = turnToward(cmd, { x = 0, y = 1, z = 0 }, math.rad(C.DIVE_RATE) * dt) end
-      cmd = turnToward(cmd, want, math.rad((stage == "DIVE" or stage == "DROP" or stage == "BURN" or stage == "RUNIN" or stage == "SKIM" or (stage == "BRAKE" and MODE ~= "ARC")) and C.DIVE_RATE or C.CMD_RATE) * dt)
+      if stage ~= "DIVE" and stage ~= "DROP" and stage ~= "CHASE" and not flipCmd and dot(cmd, want) < C.VIA_UP and cmd.x * want.x + cmd.z * want.z < 0 then want = turnToward(cmd, { x = 0, y = 1, z = 0 }, math.rad(C.DIVE_RATE) * dt) end
+      cmd = turnToward(cmd, want, math.rad((stage == "DIVE" or stage == "DROP" or stage == "CHASE" or stage == "BURN" or stage == "RUNIN" or stage == "SKIM" or (stage == "BRAKE" and MODE ~= "ARC")) and C.DIVE_RATE or C.CMD_RATE) * dt)
       if stage == "TRANSFER" or stage == "SINK" or stage == "STOP" then cmd = want end
       if flipCmd then cmd = flipCmd end
       local liftP = dot(W, nose) / tacc
@@ -806,7 +931,7 @@ local function run()
     end
     local idQuiet = stage == "BOOST" and not waitTurn and not gI
     if A and A[steerN] and not idQuiet then
-      local fast = stage == "RUNIN" or stage == "SKIM" or stage == "DROP" or stage == "COAST" or stage == "BURN" or stage == "CRUISE" or stage == "DIVE" or stage == "BRAKE" or stage == "TURN" or stage == "STOP" or stage == "APPROACH"
+      local fast = stage == "CHASE" or stage == "RUNIN" or stage == "SKIM" or stage == "DROP" or stage == "COAST" or stage == "BURN" or stage == "CRUISE" or stage == "DIVE" or stage == "BRAKE" or stage == "TURN" or stage == "STOP" or stage == "APPROACH"
       local kp, kd = fast and C.KP_FAST or C.KP, fast and C.KD_FAST or C.KD
       local emax, amax = fast and C.ERR_MAX_FAST or C.ERR_MAX, fast and C.ALPHA_MAX_FAST or C.ALPHA_MAX
       local d = unit(rf(toBody(w, u, cmd)))
