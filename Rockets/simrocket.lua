@@ -97,8 +97,10 @@ local function phys(dt)
     S.om.y = S.om.y + (MY * Eng.gx * steps + py - DAMP * S.om.y) * dt
     S.om.z = S.om.z * (1 - 2 * dt)
   else
-    local ax = -AY * Eng.gy * k + tx + BIASX * k
-    local az = AX * Eng.gx * k - CPL * Eng.gy * k + tz + BIASZ * k
+    local gxT, gzT = -AY * Eng.gy * k, AX * Eng.gx * k - CPL * Eng.gy * k
+    local ax = tx + BIASX * k + (SIDEWAYS and 0 or gxT)
+    local az = gzT + tz + BIASZ * k
+    if SIDEWAYS then S.om.y = (S.om.y + gxT * dt) * (1 - 0.2 * dt) end
     S.om.x, S.om.z = S.om.x + ax * dt, S.om.z + az * dt
     S.om.x, S.om.y, S.om.z = S.om.x * (1 - 0.2 * dt), S.om.y, S.om.z * (1 - 0.2 * dt)
   end
