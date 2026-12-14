@@ -1,9 +1,17 @@
 local C = {
   GRAV = 11,
-  THRUST_FORCE = 470,
+  THRUST_FORCE = 780,
   COUNTDOWN = 5,
   START_TILT = 20,
   BOOST_THR = 0.5,
+  BOOST_VY = 15,
+  BOOST_ACC = 10,
+  BOOST_K = 1.5,
+  LIFT_RAMP = 0.3,
+  DESC_FAST = 12,
+  GO_VY = 25,
+  GO_ACC = 25,
+  GO_H = 30,
   BOOST_T = 1,
   NO_LIFT_T = 3,
   ID_SETTLE = 0.2,
@@ -30,7 +38,7 @@ local C = {
   DIVE_RATE = 120,
   CLIMB = 100,
   ARC_CLIMB = 150,
-  V_CRUISE = 400,
+  V_CRUISE = 250,
   KZ = 0.15,
   KVZ = 0.8,
   KIZ = 0.03,
@@ -293,6 +301,7 @@ local function run()
   local cruiseY = math.max(start.y, TGT.y) + (MODE == "ARC" and C.ARC_CLIMB or C.CLIMB)
   local netY = TGT.y + C.NET_H
   local tacc = C.THRUST_FORCE / math.max(mass or 8, 0.5)
+  local Ib, thrSum = 0, 0
   local function impact(p, v)
     local x, y, z, vx, vy, vz = p.x, p.y, p.z, v.x, v.y, v.z
     local k, h = C.DRAG_K, C.PRED_DT
@@ -366,7 +375,15 @@ local function run()
     prevPos = pos
     local W
     if stage == "BOOST" then
-      P.thr = C.BOOST_THR
+      local hop = MODE == "HOP" or MODE == "ABORT"
+      local vyB = hop and C.BOOST_VY or C.GO_VY
+      if h <= 0.3 then
+        if boostT > 0.5 then Ib = Ib + C.LIFT_RAMP * dt end
+      else
+        thrSum = thrSum + P.thr * dt
+      end
+      local aCmd = clamp(C.BOOST_K * (vyB - vel.y), -0.8 * C.GRAV, hop and C.BOOST_ACC or C.GO_ACC)
+      P.thr = clamp((C.GRAV + aCmd) / (tacc * math.max(nose.y, 0.5)) + Ib, 0.03, C.BOOST_THR)
       boostT = boostT + dt
       if boostT > C.NO_LIFT_T and h < 0.5 then
         allOff()
@@ -401,9 +418,9 @@ local function run()
           end
         end
       end
-      if waitTurn and boostT >= C.BOOST_T and vy0 then
-        local a = (vel.y - vy0) / math.max(boostT - vyT0, 0.2) + C.GRAV
-        tacc = clamp(a / C.BOOST_THR, C.GRAV * 1.2, 400)
+      if waitTurn and boostT >= C.BOOST_T and vy0 and (hop or h >= C.GO_H) then
+        local tb = math.max(boostT - vyT0, 0.2)
+        tacc = clamp(((vel.y - vy0) / tb + C.GRAV) / math.max(thrSum / tb, 0.02), C.GRAV * 1.2, 400)
         note(string.format("THRUST %.1f m/s2 at full throttle (hover %.2f), height +%.0f, climbing %.0f m/s (t %.1f)", tacc, C.GRAV / tacc, h, vel.y, T))
         if MODE == "HOP" then
           stage, st = "TRANSFER", 0
@@ -431,6 +448,7 @@ local function run()
       local hd = add(dir, mul(side, clamp(-C.KSIDE * dot(vel, side) / math.max(vh, 10), -0.5, 0.5)))
       local room = math.sqrt(math.max(tacc * tacc - aY * aY, 0))
       if altE < -C.LOW_ALT then room = 0 end
+      room = math.min(room, math.max(0, 0.5 * (C.V_CRUISE - vh) + C.DRAG_K * vh))
       W = add(mul(unit(hd), room), { x = 0, y = aY, z = 0 })
       if MODE == "SPLASH" then
         local ix, iz = impact(pos, vel)
@@ -497,7 +515,7 @@ local function run()
         hold = { x = pos.x, z = pos.z }
         if vh < 2 then stage, st = "SINK", 0 note(string.format("STOPPED at %.0f %.0f %.0f, descending", pos.x, pos.y, pos.z)) end
       elseif stage == "TRANSFER" then
-        vyT = clamp(0.4 * (netY - pos.y), -C.CLIMB_V, C.CLIMB_V)
+        vyT = clamp(0.4 * (netY - pos.y), -C.DESC_FAST, C.CLIMB_V)
         if dh < C.TRANSFER_R and vh < C.TRANSFER_V and math.abs(netY - pos.y) < 3 then
           if MODE == "HOP" then
             hopT = hopT + dt
