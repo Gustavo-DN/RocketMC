@@ -47,9 +47,8 @@ local C = {
   SKIM_EL = 3,
   SKIM_T = 0,
   DIVE_H = 40,
-  DROP_V = 8,
-  DROP_R = 40,
   DROP_DONE = 250,
+  DROP_V = 12,
   DIVE_PUSH = 6,
   DIVE_STRAIGHT_T = 0.8,
   H_DIVE = 15,
@@ -61,7 +60,7 @@ local C = {
   VY_MARGIN = 2,
   LOW_ALT = 30,
   UP_MAX = 12,
-  DRAG_K = 0.09,
+  DRAG_K = 0.5,
   PRED_DT = 0.05,
   PRED_N = 400,
   K_CORR = 1,
@@ -362,7 +361,7 @@ local function run()
   if MODE == "HOP" then TGT = { x = start.x, y = start.y, z = start.z } end
   local dist0 = math.sqrt((TGT.x - start.x) ^ 2 + (TGT.z - start.z) ^ 2)
   if dist0 > C.MAX_DIST then error(string.format("Target %.0f blocks away (max %d)", dist0, C.MAX_DIST), 0) end
-  local cruiseY = math.max(start.y, TGT.y) + (MODE == "ARC" and C.ARC_CLIMB or C.CLIMB)
+  local cruiseY = math.max(start.y, TGT.y) + (MODE == "DIVE" and C.ARC_CLIMB or C.CLIMB)
   local netY = TGT.y + (MODE == "DIVE" and C.DIVE_H or C.NET_H)
   local tacc = C.THRUST_FORCE / math.max(mass or 8, 0.5)
   local Ib, thrSum = 0, 0
@@ -667,7 +666,17 @@ local function run()
       local br = math.min(side, C.K_RETRO * math.max(vh - vArc, 0))
       if MODE == "ARC" then br = math.min(C.KBR * vh, aY * math.tan(math.rad(C.BRAKE_TILT))) end
       W = add(vh > 0.1 and mul(hv, -br / vh) or { x = 0, y = 0, z = 0 }, { x = 0, y = aY, z = 0 })
-      if flipA then
+      if flipA and MODE == "DIVE" then
+        local retroA = 180 - math.deg(atan2(aY, math.max(br, 0.1)))
+        if flipA < retroA or vh < C.DROP_V then flipA = math.min(flipA + C.FLIP_RATE * dt, 270) end
+        local r = math.rad(flipA)
+        flipCmd = unit(add(mul(fwdB, math.cos(r)), { x = 0, y = math.sin(r), z = 0 }))
+        if flipA >= C.DROP_DONE then
+          stage, st, dropA = "DROP", 0, flipA
+          flipA, flipCmd = nil, nil
+          note(string.format("DIVE: nose down at +%.0f, %.0f blocks off, %.0f m/s, steering to the slime (t %.1f)", pos.y - TGT.y, dh, speed, T))
+        end
+      elseif flipA then
         local endA = 180 - math.deg(atan2(aY, math.max(br, 0.1)))
         flipA = math.min(flipA + C.FLIP_RATE * dt, endA)
         local r = math.rad(flipA)
@@ -688,12 +697,12 @@ local function run()
           stage, st = "APPROACH", 0
           note(string.format("APPROACH at %.0f m/s, %.0f blocks (t %.1f)", vh, dh, T))
         end
-      elseif MODE == "DIVE" and vh < C.DROP_V and dh <= C.DROP_R then
+      elseif MODE == "DIVE" and stage == "BRAKE" and not flipA then
         stage, st = "DROP", 0
-        dropA = math.deg(atan2(nose.y, dot(nose, fwdB or dir)))
+        fwdB = fwdB or dir
+        dropA = math.deg(atan2(nose.y, dot(nose, fwdB)))
         if dropA < 0 then dropA = dropA + 360 end
-        note(string.format("DROP: back flip to nose down, %.0f blocks off, +%.0f (t %.1f)", dh, pos.y - TGT.y, T))
-      elseif vh < C.TRANSFER_V * 3 then
+      elseif MODE ~= "DIVE" and vh < C.TRANSFER_V * 3 then
         stage, st = "TRANSFER", 0
         note(string.format("TRANSFER: %.0f blocks from the net (t %.1f)", dh, T))
       end
@@ -772,12 +781,12 @@ local function run()
     end
     if W then
       local want = unit(W)
-      if stage ~= "DIVE" and not flipCmd and dot(cmd, want) < C.VIA_UP and cmd.x * want.x + cmd.z * want.z < 0 then want = turnToward(cmd, { x = 0, y = 1, z = 0 }, math.rad(C.DIVE_RATE) * dt) end
-      cmd = turnToward(cmd, want, math.rad((stage == "DIVE" or stage == "BURN" or stage == "RUNIN" or stage == "SKIM" or (stage == "BRAKE" and MODE ~= "ARC")) and C.DIVE_RATE or C.CMD_RATE) * dt)
+      if stage ~= "DIVE" and stage ~= "DROP" and not flipCmd and dot(cmd, want) < C.VIA_UP and cmd.x * want.x + cmd.z * want.z < 0 then want = turnToward(cmd, { x = 0, y = 1, z = 0 }, math.rad(C.DIVE_RATE) * dt) end
+      cmd = turnToward(cmd, want, math.rad((stage == "DIVE" or stage == "DROP" or stage == "BURN" or stage == "RUNIN" or stage == "SKIM" or (stage == "BRAKE" and MODE ~= "ARC")) and C.DIVE_RATE or C.CMD_RATE) * dt)
       if stage == "TRANSFER" or stage == "SINK" or stage == "STOP" then cmd = want end
       if flipCmd then cmd = flipCmd end
       local liftP = dot(W, nose) / tacc
-      if flipCmd then liftP = clamp(liftP, 0, C.FLIP_THR) end
+      if flipCmd and MODE ~= "DIVE" then liftP = clamp(liftP, 0, C.FLIP_THR) end
       if stage == "BURN" then liftP = liftP * math.min(1, st / C.BURN_RAMP) end
       if stage == "DIVE" and dot(W, W) < 0.01 then liftP = 0 end
       if stage ~= "DIVE" and stage ~= "CRUISE" and stage ~= "BURN" and nose.y > 0.05 then liftP = math.min(liftP, (W.y + C.VY_MARGIN) / (tacc * nose.y)) end
