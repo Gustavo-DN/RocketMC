@@ -35,6 +35,7 @@ local C = {
   TURN_ERR = 12,
   TURN_SAFE_H = 15,
   TURN_MAX_T = 4,
+  TURN_MIN_NY = 0.25,
   CMD_RATE = 30,
   DIVE_RATE = 120,
   CLIMB = 100,
@@ -51,7 +52,7 @@ local C = {
   DROP_DONE = 250,
   DIVE_PUSH = 6,
   DIVE_STRAIGHT_T = 0.8,
-  H_DIVE = 8,
+  H_DIVE = 15,
   KZ = 0.15,
   KVZ = 0.8,
   KIZ = 0.03,
@@ -617,7 +618,7 @@ local function run()
       local el = math.asin(clamp(C.GRAV / tacc, 0, 1)) + math.rad(C.TURN_EL)
       local want = unit(add(mul(dir, math.cos(el)), { x = 0, y = math.sin(el), z = 0 }))
       cmd = turnToward(cmd, want, math.rad(C.TURN_RATE) * dt)
-      P.thr = 0
+      P.thr = clamp((C.GRAV + clamp(-C.KVZ * vel.y, -5, C.UP_MAX)) / (tacc * math.max(nose.y, C.TURN_MIN_NY)), 0, 1)
       if math.deg(math.acos(clamp(dot(nose, want), -1, 1))) < C.TURN_ERR or (vel.y < 0 and h < C.TURN_SAFE_H) or st > C.TURN_MAX_T then
         stage, st = "CRUISE", 0
         note(string.format("CRUISE: full power, %.0f blocks to go (t %.1f)", dh, T))
