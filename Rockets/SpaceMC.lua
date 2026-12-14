@@ -71,6 +71,7 @@ local C = {
   FLIP_RATE = 90,
   FLIP_THR = 0.3,
   FLIP_DONE = 20,
+  FLIP_END_V = 10,
   FAR_D = 25,
   H_FAR = 8,
   TILT_FAR = 35,
@@ -391,6 +392,7 @@ local function run()
     local vh = math.sqrt(vel.x * vel.x + vel.z * vel.z)
     local speed = math.sqrt(dot(vel, vel))
     local omr = rf(om)
+    if stage ~= "BRAKE" then flipA, flipCmd = nil, nil end
     prevVh, vhNow = vhNow, math.sqrt(vel.x * vel.x + vel.z * vel.z)
     local spin = math.sqrt(omr.x * omr.x + omr.z * omr.z)
     local toT = { x = TGT.x - pos.x, y = 0, z = TGT.z - pos.z }
@@ -575,12 +577,12 @@ local function run()
       if MODE == "ARC" then br = math.min(C.KBR * vh, aY * math.tan(math.rad(C.BRAKE_TILT))) end
       W = add(vh > 0.1 and mul(hv, -br / vh) or { x = 0, y = 0, z = 0 }, { x = 0, y = aY, z = 0 })
       if flipA then
-        local endA = 180 - math.deg(atan2(aY, math.max(side, 1)))
+        local endA = 180 - math.deg(atan2(aY, math.max(br, 0.1)))
         flipA = math.min(flipA + C.FLIP_RATE * dt, endA)
         local r = math.rad(flipA)
         flipCmd = unit(add(mul(fwdB, math.cos(r)), { x = 0, y = math.sin(r), z = 0 }))
         W = { x = 0, y = aY, z = 0 }
-        if flipA >= endA and math.deg(math.acos(clamp(dot(nose, flipCmd), -1, 1))) < C.FLIP_DONE then
+        if (flipA >= endA and math.deg(math.acos(clamp(dot(nose, flipCmd), -1, 1))) < C.FLIP_DONE) or vh < C.FLIP_END_V then
           flipA, flipCmd = nil, nil
           note(string.format("RETRO burn at %.0f m/s, %.0f blocks (t %.1f)", vh, dh, T))
         end
