@@ -46,6 +46,12 @@ local C = {
   SKIM_EL = 3,
   SKIM_T = 0,
   DIVE_H = 40,
+  DROP_V = 8,
+  DROP_R = 40,
+  DROP_DONE = 250,
+  DIVE_PUSH = 6,
+  DIVE_STRAIGHT_T = 0.8,
+  H_DIVE = 8,
   KZ = 0.15,
   KVZ = 0.8,
   KIZ = 0.03,
@@ -386,7 +392,7 @@ local function run()
   local idI, w0, boostT, vy0, vyT0, waitTurn = 1, nil, 0, nil, nil, false
   local iI = { x = 0, z = 0 }
   local gI, gThr, G, Mg, rI = nil, 0, false, {}, { x = 0, z = 0 }
-  local flipA, flipCmd, fwdB = nil, nil, nil
+  local flipA, flipCmd, fwdB, dropA = nil, nil, nil, 0
   local kE, prevVh, vhNow = C.DRAG_K, nil, nil
   local aG, gA = { x = 0, z = 0 }, { x = 0, y = 0 }
   local landT, hopT, lieT, stuckT, gSatT = 0, 0, 0, 0, 0
@@ -571,8 +577,22 @@ local function run()
         end
       end
     elseif stage == "DROP" then
-      cmd = turnToward(cmd, { x = 0, y = -1, z = 0 }, math.rad(C.TURN_RATE) * dt)
-      P.thr = 0
+      if dropA < C.DROP_DONE then
+        dropA = math.min(dropA + C.FLIP_RATE * dt, 270)
+        local r = math.rad(dropA)
+        cmd = unit(add(mul(fwdB, math.cos(r)), { x = 0, y = math.sin(r), z = 0 }))
+        P.thr = 0
+      else
+        local aDown = C.GRAV + C.DIVE_PUSH
+        local hh = math.max(pos.y - TGT.y, 0)
+        local tgo = math.max((vel.y + math.sqrt(vel.y * vel.y + 2 * aDown * hh)) / aDown, 0.3)
+        local ax, az = 0, 0
+        if tgo > C.DIVE_STRAIGHT_T then
+          ax = clamp(2 * (TGT.x - pos.x - vel.x * tgo) / (tgo * tgo), -C.H_DIVE, C.H_DIVE)
+          az = clamp(2 * (TGT.z - pos.z - vel.z * tgo) / (tgo * tgo), -C.H_DIVE, C.H_DIVE)
+        end
+        W = { x = ax, y = -C.DIVE_PUSH, z = az }
+      end
     elseif stage == "COAST" or stage == "BURN" then
       local el = math.max(math.rad(C.COLD_EL_MIN), math.asin(clamp(C.GRAV / tacc, 0, 1)) + math.rad(C.COLD_EL_ADD))
       local aim = dh > 1 and unit(add(mul(dir, math.cos(el)), { x = 0, y = math.sin(el), z = 0 })) or { x = 0, y = 1, z = 0 }
@@ -669,6 +689,11 @@ local function run()
           stage, st = "APPROACH", 0
           note(string.format("APPROACH at %.0f m/s, %.0f blocks (t %.1f)", vh, dh, T))
         end
+      elseif MODE == "DIVE" and vh < C.DROP_V and dh <= C.DROP_R then
+        stage, st = "DROP", 0
+        dropA = math.deg(atan2(nose.y, dot(nose, fwdB or dir)))
+        if dropA < 0 then dropA = dropA + 360 end
+        note(string.format("DROP: back flip to nose down, %.0f blocks off, +%.0f (t %.1f)", dh, pos.y - TGT.y, T))
       elseif vh < C.TRANSFER_V * 3 then
         stage, st = "TRANSFER", 0
         note(string.format("TRANSFER: %.0f blocks from the net (t %.1f)", dh, T))
@@ -710,7 +735,10 @@ local function run()
             if hopT > C.HOP_T then stage, st = "SINK", 0 note(string.format("HOVER done, landing (t %.1f)", T)) end
           elseif MODE == "DIVE" then
             stage, st = "DROP", 0
-            note(string.format("DROP: engine off, nose down into the slime from +%.0f (t %.1f)", pos.y - TGT.y, T))
+            fwdB = dh > 1 and dir or { x = 1, y = 0, z = 0 }
+            dropA = math.deg(atan2(nose.y, dot(nose, fwdB)))
+            if dropA < 0 then dropA = dropA + 360 end
+            note(string.format("DROP: flip to nose down over the slime from +%.0f (t %.1f)", pos.y - TGT.y, T))
           else
             stage, st = "SINK", 0
             note(string.format("SINK onto the net from +%.0f (t %.1f)", pos.y - TGT.y, T))
