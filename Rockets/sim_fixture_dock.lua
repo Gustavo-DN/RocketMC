@@ -28,18 +28,41 @@ local function tpos()
   return { x = DX0 + DVX * T + WOB * math.sin(0.7 * T), y = S.y0 + DY0 + DVY * T + 0.5 * WOB * math.sin(1.3 * T), z = DZ0 + DVZ * T + WOB * math.cos(0.5 * T) }
 end
 local LATCH = false
+local RR = tonumber(os.getenv("RR") or 256)
+local BOAT = os.getenv("BOAT") ~= nil
+local prevR
+MINR = 1e9
+local function latchCheck()
+  local tp = tpos()
+  local r = { x = tp.x - S.pos.x, y = tp.y - S.pos.y - 2, z = tp.z - S.pos.z }
+  local a = prevR or r
+  prevR = r
+  local d = { x = r.x - a.x, y = r.y - a.y, z = r.z - a.z }
+  local dd = d.x * d.x + d.y * d.y + d.z * d.z
+  local f = dd > 1e-9 and math.max(0, math.min(1, -(a.x * d.x + a.y * d.y + a.z * d.z) / dd)) or 0
+  local c = { x = a.x + d.x * f, y = a.y + d.y * f, z = a.z + d.z * f }
+  local m = math.sqrt(c.x * c.x + c.y * c.y + c.z * c.z)
+  if m < MINR then MINR = m end
+  if not S.attached and LATCH and math.sqrt(c.x * c.x + c.z * c.z) < 1.5 and math.abs(c.y) < 1 then S.attached = true io.stderr:write(string.format("ATTACHED T=%.2f\n", T)) end
+end
+local realExists, realOpen = fs.exists, fs.open
+fs.exists = function(n) if n == "net.dock.json" then return BOAT and T >= tonumber(os.getenv("APPEAR") or 0) end return realExists(n) end
+fs.open = function(n, m) if n == "net.dock.json" then return { readAll = function() return "BOAT" end, close = function() end } end return realOpen(n, m) end
+textutils.unserialiseJSON = function(s)
+  if s ~= "BOAT" then return nil end
+  local tb = T - 0.15
+  return { seq = math.floor(T * 20), t = math.floor(tb * 1000), id = "xan-uuid", p = { x = DX0 + DVX * tb, y = S.y0 + DY0 + DVY * tb, z = DZ0 + DVZ * tb }, v = { x = DVX, y = DVY, z = DVZ } }
+end
 local radar = {
   getTracks = function()
     local tp = tpos()
-    if not S.attached and LATCH then
-      local dx, dz, dy = tp.x - S.pos.x, tp.z - S.pos.z, tp.y - S.pos.y
-      if math.sqrt(dx * dx + dz * dz) < 1.5 and dy > 2 and dy < 6 then S.attached = true end
-    end
+    latchCheck()
+    local own = { position = { x = S.pos.x, y = S.pos.y, z = S.pos.z }, velocity = { x = 0, y = 0, z = 0 }, category = "SABLE", id = "own-uuid", entityType = "Sable:ship" }
+    local boat = { position = { x = 3, y = S.y0 - 2, z = 2 }, velocity = { x = 0, y = 0, z = 0 }, category = "SABLE", id = "boat-uuid", entityType = "Sable:ship" }
+    local far = math.sqrt((tp.x - S.pos.x) ^ 2 + (tp.y - S.pos.y) ^ 2 + (tp.z - S.pos.z) ^ 2) > RR
+    if T < tonumber(os.getenv("APPEAR") or 0) or far then return { own, boat } end
     local q = math.floor(T * 20) / 20
-    if T < tonumber(os.getenv("APPEAR") or 0) then
-      return { { position = { x = S.pos.x, y = S.pos.y, z = S.pos.z }, velocity = { x = 0, y = 0, z = 0 }, category = "SABLE", id = "own-uuid", entityType = "Sable:ship" } }
-    end
-    return { { position = { x = S.pos.x, y = S.pos.y, z = S.pos.z }, velocity = { x = 0, y = 0, z = 0 }, category = "SABLE", id = "own-uuid", entityType = "Sable:ship" },
+    return { own, boat,
              { position = tp, velocity = { x = DVX / 20, y = DVY / 20, z = DVZ / 20 }, category = "SABLE", id = "xan-uuid", entityType = "Sable:ship" },
              { position = { x = 30, y = S.y0, z = -20 }, velocity = { x = 0, y = 0, z = 0 }, category = "ANIMAL", id = "sheep", entityType = "entity.minecraft.sheep" } }
   end,
@@ -57,4 +80,4 @@ local m = os.getenv("SMODE")
 if m == "HOP" then assert(loadfile("/home/user/RocketMC/Rockets/SpaceMC.lua"))("HOP")
 elseif m == "DOCK" then assert(loadfile("/home/user/RocketMC/Rockets/SpaceMC.lua"))("DOCK", os.getenv("DID"))
 else assert(loadfile("/home/user/RocketMC/Rockets/SpaceMC.lua"))(tonumber(os.getenv("TX")), tonumber(os.getenv("TY") or 0), tonumber(os.getenv("TZ")), m, os.getenv("COLD") and "COLD" or nil) end
-io.stderr:write("RELEASED=" .. tostring(RELEASED) .. "\n")
+io.stderr:write("RELEASED=" .. tostring(RELEASED) .. string.format(" MINR=%.2f ATT=%s\n", MINR, tostring(S.attached)))

@@ -48,18 +48,14 @@ local C = {
   SKIM_T = 0,
   DIVE_H = 40,
   DOCK_GO_H = 15,
-  DOCK_DY = 4,
-  DOCK_LEAD = 0,
-  DOCK_VMAX = 120,
-  DOCK_K = 0.4,
-  DOCK_A = 15,
-  DOCK_KV = 0.7,
-  DOCK_KI = 0.2,
-  DOCK_AH0 = 8,
-  DOCK_AHK = 0.5,
-  DOCK_IMAX = 8,
-  DOCK_TILT = 75,
+  DOCK_DY = 2,
+  DOCK_VMAX = 400,
+  DOCK_FLOOR = 10,
+  DOCK_N = 4,
   LATCH_ON_R = 7,
+  LATCH_T = 0.4,
+  LINK_FILE = "net.dock.json",
+  LINK_AGE = 2,
   DOCK_MASS = 0.15,
   OWN_R = 8,
   WAIT_R = 256,
@@ -197,7 +193,7 @@ if type(args[1]) == "table" then args = {} end
 local MODE = tostring(args[4] or args[1] or ""):upper()
 if MODE == "ARC" then MODE = "DIVE" end
 local NETLIKE = MODE == "NET" or MODE == "DIVE"
-local COLD = tostring(args[5] or ""):upper() == "COLD"
+local COLD = tostring(args[5] or ""):upper() == "COLD" or MODE == "DOCK"
 local TGT
 local DOCK_ID = MODE == "DOCK" and args[2] and tostring(args[2]) or nil
 if MODE == "HOP" or MODE == "DOCK" then
@@ -359,6 +355,16 @@ local function save(status)
   f.close()
 end
 
+local function readLink()
+  if not fs.exists(C.LINK_FILE) then return nil end
+  local f = fs.open(C.LINK_FILE, "r")
+  if not f then return nil end
+  local s = f.readAll()
+  f.close()
+  local ok, m = pcall(textutils.unserialiseJSON, s)
+  if not ok or type(m) ~= "table" or type(m.p) ~= "table" or not m.t then return nil end
+  return m, now() - m.t / 1000
+end
 local NB, PB, QB
 local function rf(v) return { x = dot(v, PB), y = dot(v, NB), z = dot(v, QB) } end
 
@@ -429,9 +435,26 @@ local function run()
   print("Backspace: abort and land.")
   local ownId, tgtId, ownOff = nil, nil, { x = 0, y = 0, z = 0 }
   if MODE == "DOCK" then
-    print("DOCK: engine off, waiting for " .. (DOCK_ID and ("ship " .. DOCK_ID) or "another ship") .. " on the radar...")
+    print("DOCK: engine off, waiting for the boat link (" .. C.LINK_FILE .. ") or " .. (DOCK_ID and ("ship " .. DOCK_ID) or "another ship") .. " on the radar...")
     while true do
       if abort then save("CANCELLED") return end
+      local lm, la = readLink()
+      if lm and la < C.LINK_AGE and (not DOCK_ID or tostring(lm.id):sub(1, #DOCK_ID) == DOCK_ID) then
+        tgtId = tostring(lm.id or "")
+        local lp = v3(lm.p)
+        note(string.format("BOAT LINK: ship %s at %.0f blocks, %.0f m/s (msg %s, %.2f s old): launching", tgtId, math.sqrt((lp.x - pos.x) ^ 2 + (lp.y - pos.y) ^ 2 + (lp.z - pos.z) ^ 2), math.sqrt(dot(v3(type(lm.v) == "table" and lm.v or { 0, 0, 0 }), v3(type(lm.v) == "table" and lm.v or { 0, 0, 0 }))), tostring(lm.seq), la))
+        local ok, tr = pcall(radar.getTracks)
+        local ownD
+        for _, k in pairs(ok and type(tr) == "table" and tr or {}) do
+          if type(k) == "table" and tostring(k.id or "") ~= tgtId and (tostring(k.entityType):lower():find("ship", 1, true) or tostring(k.category):upper() == "SABLE") then
+            local kp = v3(k.position)
+            local d = math.sqrt((kp.x - pos.x) ^ 2 + (kp.y - pos.y) ^ 2 + (kp.z - pos.z) ^ 2)
+            if d < C.OWN_R and (not ownD or d < ownD) then ownId, ownD, ownOff = tostring(k.id or ""), d, add(kp, mul(pos, -1)) end
+          end
+        end
+        if ownId then note(string.format("OWN ship on radar: id %s, %.1f blocks from the pose", ownId, ownD)) end
+        break
+      end
       local ok, tr = pcall(radar.getTracks)
       local own, ownD, cand, candD = nil, nil, nil, nil
       for _, k in pairs(ok and type(tr) == "table" and tr or {}) do
@@ -467,7 +490,7 @@ local function run()
   local flipA, flipCmd, fwdB, dropA = nil, nil, nil, 0
   local kE, prevVh, vhNow, prevSpeed = C.DRAG_K, nil, nil, nil
   local tgtP, tgtV, tgtT, lostT = nil, nil, 0, 0
-  local Id, dockE = { x = 0, y = 0, z = 0 }, 1000
+  local dockE, radarHas, lastSrc = 1000, false, nil
   local aG, gA = { x = 0, z = 0 }, { x = 0, y = 0 }
   local landT, hopT, lieT, stuckT, gSatT = 0, 0, 0, 0, 0
   local cmd = nose
@@ -641,9 +664,6 @@ local function run()
         if MODE == "HOP" then
           stage, st, Iv = "TRANSFER", 0, 0
           netY = start.y + C.HOP_H
-        elseif MODE == "DOCK" then
-          stage, st = "CHASE", 0
-          note(string.format("CHASE: looking for the target%s (t %.1f)", DOCK_ID and (" id " .. DOCK_ID) or "", T))
         elseif COLD then
           stage, st = "COAST", 0
           note(string.format("COAST: engine off, pointing at the target (t %.1f)", T))
@@ -652,7 +672,7 @@ local function run()
         end
       end
       cmd = { x = 0, y = 1, z = 0 }
-    elseif stage == "CHASE" then
+    elseif stage == "CHASE" or (MODE == "DOCK" and stage == "COAST") then
       local best, bd
       for _, k in pairs(P.tracks or {}) do
         if type(k) == "table" and ownId and tostring(k.id or "") == ownId then ownOff = add(v3(k.position), mul(pos, -1)) end
@@ -669,11 +689,16 @@ local function run()
           if ok and (not bd or d < bd) then best, bd = k, d end
         end
       end
+      local src
       if best then
         local kp = v3(best.position)
         if not tgtId then
           tgtId = tostring(best.id or "")
           note(string.format("TARGET locked: id %s, %.0f blocks away (t %.1f)", tgtId, bd, T))
+        end
+        if not radarHas then
+          radarHas = true
+          note(string.format("OWN RADAR has the target, %.0f blocks (t %.1f)", bd, T))
         end
         if not tgtP then tgtP, tgtT, tgtV = kp, T, { x = 0, y = 0, z = 0 }
         elseif (kp.x - tgtP.x) ^ 2 + (kp.y - tgtP.y) ^ 2 + (kp.z - tgtP.z) ^ 2 > 1e-8 then
@@ -684,34 +709,61 @@ local function run()
           end
           tgtP, tgtT = kp, T
         end
-        lostT = 0
+        src = "radar"
       else
-        lostT = lostT + dt
+        local lm, la = readLink()
+        if lm and la < C.LINK_AGE and (not tgtId or tostring(lm.id) == tgtId) then
+          tgtId = tgtId or tostring(lm.id or "")
+          tgtP, tgtT = v3(lm.p), T - la
+          tgtV = v3(type(lm.v) == "table" and lm.v or { 0, 0, 0 })
+          src = "boat"
+        end
       end
-      local vdes = { x = 0, y = 0, z = 0 }
+      if src then lostT = 0 else lostT = lostT + dt end
+      if src ~= lastSrc then
+        note(string.format("GUIDANCE: %s (t %.1f)", src or "none", T))
+        lastSrc = src
+      end
       if tgtP and lostT < C.LOST_WAIT then
-        local pp = add(tgtP, mul(tgtV, T - tgtT + C.DOCK_LEAD))
+        local pp = add(tgtP, mul(tgtV, T - tgtT))
         local e = add({ x = pp.x, y = pp.y - C.DOCK_DY, z = pp.z }, mul(me, -1))
         local em = math.sqrt(dot(e, e))
-        dockE = em
-        vdes = tgtV
-        if em > 0.01 then vdes = add(tgtV, mul(e, math.min(C.DOCK_VMAX, C.DOCK_K * em, math.sqrt(2 * C.DOCK_A * em)) / em)) end
-        local near = math.sqrt((pp.x - me.x) ^ 2 + (pp.y - me.y) ^ 2 + (pp.z - me.z) ^ 2) < C.LATCH_ON_R
-        if near and not P.latch then note(string.format("LATCH ON: %.1f blocks from the target point (t %.1f)", em, T)) end
+        dockE = math.min(dockE, em)
+        local L = unit(e)
+        local rv = add(vel, mul(tgtV, -1))
+        local vc = dot(rv, L)
+        local vp = add(rv, mul(L, -vc))
+        local Q = add(mul(vp, -math.max(C.K_RUN, C.DOCK_N * math.max(vc, 1) / math.max(em, 1))), { x = 0, y = C.GRAV, z = 0 })
+        if h < C.DOCK_FLOOR and vel.y < 0 then Q.y = Q.y - C.K_RUN * vel.y end
+        local qm = math.sqrt(dot(Q, Q))
+        if qm > 0.9 * tacc then Q = mul(Q, 0.9 * tacc / qm) end
+        local qPar = dot(Q, L)
+        local qPerp = add(Q, mul(L, -qPar))
+        local aL = vc < C.DOCK_VMAX and -qPar + math.sqrt(math.max(tacc * tacc - dot(qPerp, qPerp), 0)) or 0
+        W = add(mul(L, qPar + aL), qPerp)
+        local near = em < C.LATCH_ON_R + C.LATCH_T * math.sqrt(dot(rv, rv))
+        if near and not P.latch then note(string.format("LATCH ON: %.1f blocks from the latch point, closing %.0f m/s (t %.1f)", em, math.sqrt(dot(rv, rv)), T)) end
         P.latch = near
-      elseif lostT >= C.LOST_LAND then
-        P.latch = false
-        note(string.format("TARGET LOST for %.0f s: landing (t %.1f)", lostT, T))
-        stage, st, MODE = "STOP", 0, "ABORT"
+      else
+        W = { x = -0.5 * vel.x, y = C.GRAV - 0.8 * vel.y, z = -0.5 * vel.z }
+        if lostT >= C.LOST_LAND then
+          P.latch = false
+          note(string.format("TARGET LOST for %.0f s: landing (t %.1f)", lostT, T))
+          stage, st, MODE = "STOP", 0, "ABORT"
+        end
       end
-      local dv = add(vdes, mul(vel, -1))
-      Id = { x = clamp(Id.x + C.DOCK_KI * dv.x * dt, -C.DOCK_IMAX, C.DOCK_IMAX), y = clamp(Id.y + C.DOCK_KI * dv.y * dt, -C.DOCK_IMAX, C.DOCK_IMAX), z = clamp(Id.z + C.DOCK_KI * dv.z * dt, -C.DOCK_IMAX, C.DOCK_IMAX) }
-      local a = add(add(mul(dv, C.DOCK_KV), mul(vdes, clamp(kE, 0, 2))), Id)
-      a.y = clamp(a.y, -0.8 * C.GRAV, C.UP_MAX)
-      local ah = math.sqrt(a.x * a.x + a.z * a.z)
-      local lim = math.min(math.tan(math.rad(C.DOCK_TILT)) * (C.GRAV + a.y), math.sqrt(math.max((0.95 * tacc) ^ 2 - (C.GRAV + a.y) ^ 2, 0)), C.DOCK_AH0 + C.DOCK_AHK * dockE + clamp(kE, 0, 2) * math.sqrt(vdes.x * vdes.x + vdes.z * vdes.z))
-      if ah > lim then a.x, a.z = a.x * lim / ah, a.z * lim / ah end
-      W = { x = a.x, y = C.GRAV + a.y, z = a.z }
+      if stage == "COAST" then
+        local aim = unit(W)
+        cmd = turnToward(cmd, aim, math.rad(C.TURN_RATE) * dt)
+        P.thr = 0
+        local err = math.deg(math.acos(clamp(dot(nose, aim), -1, 1)))
+        local why = err < C.COLD_ERR and "aimed" or ((h < C.RELIGHT_H and vel.y < 0) and "SAFETY RELIGHT (too low)" or (st > C.COAST_MAX and "coast time limit" or nil))
+        W = nil
+        if why then
+          stage, st = "CHASE", 0
+          note(string.format("CHASE: full power ram, %s, %.0f deg off, height +%.1f, closest %.0f (t %.1f)", why, err, h, dockE, T))
+        end
+      end
       if P.mass and mass and P.mass > mass * (1 + C.DOCK_MASS) then
         allOff()
         note(string.format("DOCKED: mass %.1f -> %.1f, latch stays on (t %.1f)", mass, P.mass, T))
