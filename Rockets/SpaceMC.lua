@@ -136,8 +136,44 @@ end
 for _, n in ipairs(peripheral.getNames()) do
   if n ~= engName and peripheral.hasType(n, "fluid_storage") and not peripheral.hasType(n, "rcs_thruster") and not peripheral.hasType(n, "liquid_vector_thruster") then tankName = tankName or n end
 end
+local shipApi = type(thrusters) == "table" and type(ship) == "table" and pcall(ship.isOnShip) and ship.isOnShip()
+local engId
+if shipApi then
+  local ok, list = pcall(thrusters.list)
+  local noz = {}
+  if ok and type(list) == "table" then
+    for k, t in pairs(list) do
+      if type(t) == "table" then
+        local id = t.id or k
+        if t.type == "rcs_thruster" then noz[#noz + 1] = { id = id, n = t.nozzle or 0, max = t.maxThrust or 120, base = tostring(id):match("^(.-)#") or tostring(id) }
+        elseif t.type == "liquid_vector_thruster" and not eng and not engId then engId = id end
+      end
+    end
+  end
+  local groups, best = {}, nil
+  for _, z in ipairs(noz) do
+    groups[z.base] = groups[z.base] or {}
+    table.insert(groups[z.base], z)
+  end
+  for b, g in pairs(groups) do if #g > 1 and (not best or #g > #groups[best]) then best = b end end
+  if not steer and best then
+    local g = groups[best]
+    table.sort(g, function(a, b) return a.n < b.n end)
+    steer, steerN = { ship = g, name = "ship " .. best }, #g
+  end
+  local okg, gv = pcall(ship.getGravity)
+  if okg and type(gv) == "table" and (gv.y or gv[2]) and math.abs(gv.y or gv[2]) > 1 then C.GRAV = math.abs(gv.y or gv[2]) end
+end
+if not eng and engId then
+  engName = "ship " .. tostring(engId)
+  eng = {
+    setThrustNormalized = function(x) thrusters.setThrottle(engId, x) end,
+    setVector = function() end,
+    pullFluid = function() end,
+  }
+end
 if not eng then print("No liquid vector thruster found.") return end
-if not steer then print("No multi-nozzle RCS found (steering).") return end
+if not steer then print("No multi-nozzle RCS found (steering), not even through the ship API.") return end
 
 local P = { thr = 0, eT = 0, noz = {}, fuel = nil, nextFuel = 0 }
 for i = 1, steerN do P.noz[i] = 0 end
@@ -155,7 +191,15 @@ local function tick()
     function() pcall(eng.setThrustNormalized, thr) end,
     function() pcall(eng.setVector, 0, 0) end,
   }
-  for i = 1, steerN do fns[#fns + 1] = function() pcall(steer.p.setNozzlePowerNormalized, i, P.noz[i]) end end
+  if steer.ship then
+    fns[#fns + 1] = function()
+      local t = {}
+      for i, z in ipairs(steer.ship) do t[z.id] = clamp(P.noz[i], 0, 1) * z.max end
+      pcall(thrusters.setAll, t)
+    end
+  else
+    for i = 1, steerN do fns[#fns + 1] = function() pcall(steer.p.setNozzlePowerNormalized, i, P.noz[i]) end end
+  end
   local t = now()
   if t >= P.nextFuel then
     P.nextFuel = t + C.FUEL_DT
@@ -262,7 +306,7 @@ local function run()
   end
   log = fs.open(C.LOG, "w")
   note(string.format("START %s to %.0f %.0f %.0f: %.0f blocks. Nose = body %s, inertia %.2f %.2f %.2f, mass %.2f", MODE, TGT.x, TGT.y, TGT.z, dist0, axisName, diag[1], diag[2], diag[3], mass or 0))
-  note(string.format("engine %s, steering RCS %s (%d nozzles), tank %s", engName, steer.name, steerN, tostring(tankName)))
+  note(string.format("engine %s, steering RCS %s (%d nozzles), tank %s, gravity %.2f", engName, steer.name, steerN, tostring(tankName), C.GRAV))
   print("Backspace: abort and land.")
   for i = C.COUNTDOWN, 1, -1 do
     if abort then save("CANCELLED") return end
@@ -547,5 +591,6 @@ if not ok then
     allOff()
   end
 end
+if steer and steer.ship and P.thr == 0 then pcall(thrusters.release) end
 if log then pcall(log.close) end
 print("Results: " .. C.OUT .. " and " .. C.LOG)
