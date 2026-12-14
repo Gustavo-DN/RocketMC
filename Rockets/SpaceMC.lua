@@ -9,6 +9,7 @@ local C = {
   BOOST_K = 1.5,
   LIFT_RAMP = 0.3,
   DESC_FAST = 12,
+  DESC_A = 3,
   GO_VY = 25,
   GO_ACC = 25,
   GO_H = 30,
@@ -376,7 +377,7 @@ local function run()
     local W
     if stage == "BOOST" then
       local hop = MODE == "HOP" or MODE == "ABORT"
-      local vyB = hop and C.BOOST_VY or C.GO_VY
+      local vyB = hop and math.min(C.BOOST_VY, math.sqrt(2 * 0.7 * C.GRAV * math.max(C.HOP_H - h, 0))) or C.GO_VY
       if h <= 0.3 then
         if boostT > 0.5 then Ib = Ib + C.LIFT_RAMP * dt end
       else
@@ -423,7 +424,7 @@ local function run()
         tacc = clamp(((vel.y - vy0) / tb + C.GRAV) / math.max(thrSum / tb, 0.02), C.GRAV * 1.2, 400)
         note(string.format("THRUST %.1f m/s2 at full throttle (hover %.2f), height +%.0f, climbing %.0f m/s (t %.1f)", tacc, C.GRAV / tacc, h, vel.y, T))
         if MODE == "HOP" then
-          stage, st = "TRANSFER", 0
+          stage, st, Iv = "TRANSFER", 0, 0
           netY = start.y + C.HOP_H
         else
           stage, st = "TURN", 0
@@ -515,7 +516,8 @@ local function run()
         hold = { x = pos.x, z = pos.z }
         if vh < 2 then stage, st = "SINK", 0 note(string.format("STOPPED at %.0f %.0f %.0f, descending", pos.x, pos.y, pos.z)) end
       elseif stage == "TRANSFER" then
-        vyT = clamp(0.4 * (netY - pos.y), -C.DESC_FAST, C.CLIMB_V)
+        local e = netY - pos.y
+        vyT = clamp(e >= 0 and 0.4 * e or -math.min(0.8 * -e, math.sqrt(2 * C.DESC_A * -e)), -C.DESC_FAST, C.CLIMB_V)
         if dh < C.TRANSFER_R and vh < C.TRANSFER_V and math.abs(netY - pos.y) < 3 then
           if MODE == "HOP" then
             hopT = hopT + dt
@@ -538,8 +540,10 @@ local function run()
           return
         end
       end
-      Iv = clamp(Iv + C.KIV * (vyT - vel.y) * dt, -5, 5)
-      local ay = C.GRAV + clamp(C.KV * (vyT - vel.y), -4, 4) + Iv
+      if not ((P.thr <= 0.04 and vyT < vel.y) or (P.thr >= 0.99 and vyT > vel.y)) then
+        Iv = clamp(Iv + C.KIV * (vyT - vel.y) * dt, -5, 5)
+      end
+      local ay = C.GRAV + clamp(C.KV * (vyT - vel.y), -4, 8) + Iv
       local ax = clamp(C.KH * (hold.x - pos.x) - C.KHV * vel.x, -C.H_MAX, C.H_MAX)
       local az = clamp(C.KH * (hold.z - pos.z) - C.KHV * vel.z, -C.H_MAX, C.H_MAX)
       if stage == "STOP" then

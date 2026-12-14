@@ -1,0 +1,11 @@
+SPACEMC HOP: LANDED
+START HOP to 1296 -58 2435: 0 blocks. Nose = body -x, inertia 3.39 23.48 23.49, mass 8.27
+engine right, steering RCS ship 20481031,128,20487176 (4 nozzles), tank left, gravity 11.00
+BOOST
+NOZZLE 1: pitch +3.31  roll +0.00  yaw -0.02 rad/s2
+NOZZLE 2: pitch -7.62  roll +0.00  yaw -0.03 rad/s2
+NOZZLE 3: pitch +0.07  roll -0.42  yaw +8.81 rad/s2
+NOZZLE 4: pitch +0.57  roll +1.14  yaw -10.65 rad/s2
+THRUST 95.6 m/s2 at full throttle (hover 0.12), height +15, climbing 16 m/s (t 2.1)
+HOVER done, landing (t 49.9)
+LANDED at 1296 -58 2435: 0.4 blocks from target, tilt 0 deg, fuel used 112 mB
