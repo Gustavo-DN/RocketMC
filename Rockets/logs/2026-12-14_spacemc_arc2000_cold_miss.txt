@@ -1,0 +1,17 @@
+SPACEMC ARC: CUT
+START ARC to 2000 -59 2000: 2000 blocks. Nose = body -x, inertia 3.39 23.48 23.49, mass 8.27
+engine right, steering RCS ship 20481031,128,20487176 (4 nozzles), tank left, gravity 11.00
+BOOST
+NOZZLE 1: pitch +5.16  roll +0.03  yaw -0.01 rad/s2
+NOZZLE 2: pitch -11.01  roll -0.01  yaw -0.00 rad/s2
+NOZZLE 3: pitch +2.63  roll -0.15  yaw +8.34 rad/s2
+NOZZLE 4: pitch +0.99  roll +0.11  yaw -7.86 rad/s2
+GIMBAL test skipped (COLD launch): RCS steering only
+THRUST 86.3 m/s2 at full throttle (hover 0.13), height +16, climbing 14 m/s (t 2.0)
+COAST: engine off, pointing at the target (t 2.0)
+BURN: full power, aimed, 14 deg off, height +29.6 (t 4.0)
+CRUISE: 1957 blocks to go, 66 m/s, height +44 (t 5.7)
+BRAKE at 1078 blocks, 123 m/s (to 56 m/s), drag 0.59 /s (t 21.9)
+APPROACH at 58 m/s, 914 blocks (t 23.7)
+DIVE (coast) at 60 blocks, 13 m/s, +176 over target (t 139.1)
+CUT on the ground: lying on its side (tilt 90, 11 blocks from target)

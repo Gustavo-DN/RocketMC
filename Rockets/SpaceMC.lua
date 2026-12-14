@@ -39,9 +39,13 @@ local C = {
   DIVE_RATE = 120,
   CLIMB = 100,
   ARC_CLIMB = 150,
-  V_CRUISE = 250,
-  V_BASE = 40,
-  V_PER_BLOCK = 0.12,
+  V_CRUISE = 400,
+  SPLASH_ANGLE = 12,
+  K_RUN = 3,
+  RUN_LEAD = 1.5,
+  SKIM_EL = 3,
+  SKIM_T = 2,
+  DIVE_H = 40,
   KZ = 0.15,
   KVZ = 0.8,
   KIZ = 0.03,
@@ -164,14 +168,16 @@ end
 local args = { ... }
 if type(args[1]) == "table" then args = {} end
 local MODE = tostring(args[4] or args[1] or ""):upper()
+if MODE == "ARC" then MODE = "DIVE" end
+local NETLIKE = MODE == "NET" or MODE == "DIVE"
 local COLD = tostring(args[5] or ""):upper() == "COLD"
 local TGT
 if MODE == "HOP" then
   TGT = nil
 else
   TGT = { x = tonumber(args[1]), y = tonumber(args[2]), z = tonumber(args[3]) }
-  if not (TGT.x and TGT.y and TGT.z) or (MODE ~= "SPLASH" and MODE ~= "ARC" and MODE ~= "NET") then
-    print("Usage: SpaceMC <x> <y> <z> SPLASH|ARC|NET [COLD]")
+  if not (TGT.x and TGT.y and TGT.z) or (MODE ~= "SPLASH" and MODE ~= "DIVE" and MODE ~= "NET") then
+    print("Usage: SpaceMC <x> <y> <z> SPLASH|DIVE|NET [COLD]")
     print("       SpaceMC HOP   (test: hop and land)")
     print("y = water surface, slime top or net height")
     return
@@ -351,7 +357,7 @@ local function run()
   local dist0 = math.sqrt((TGT.x - start.x) ^ 2 + (TGT.z - start.z) ^ 2)
   if dist0 > C.MAX_DIST then error(string.format("Target %.0f blocks away (max %d)", dist0, C.MAX_DIST), 0) end
   local cruiseY = math.max(start.y, TGT.y) + (MODE == "ARC" and C.ARC_CLIMB or C.CLIMB)
-  local netY = TGT.y + C.NET_H
+  local netY = TGT.y + (MODE == "DIVE" and C.DIVE_H or C.NET_H)
   local tacc = C.THRUST_FORCE / math.max(mass or 8, 0.5)
   local Ib, thrSum = 0, 0
   local function impact(p, v)
@@ -417,7 +423,7 @@ local function run()
       return
     end
     local low = math.abs(h) < C.GROUND_H or math.abs(pos.y - TGT.y) < C.GROUND_H
-    if low and stage ~= "BOOST" and stage ~= "COAST" and stage ~= "BURN" and speed < 1 and tilt > C.CUT_TILT then lieT = lieT + dt else lieT = 0 end
+    if low and stage ~= "BOOST" and stage ~= "COAST" and stage ~= "BURN" and stage ~= "SKIM" and speed < 1 and tilt > C.CUT_TILT then lieT = lieT + dt else lieT = 0 end
     if low and (stage == "TRANSFER" or stage == "SINK") and speed < 0.3 and P.thr > C.STUCK_K * C.GRAV / tacc then stuckT = stuckT + dt else stuckT = 0 end
     if lieT > C.LIE_T or stuckT > C.STUCK_T then
       allOff()
@@ -429,15 +435,20 @@ local function run()
       note(string.format("ABORT at %.1f m/s: braking and landing below", speed))
       stage, st, MODE = "STOP", 0, "ABORT"
     end
-    if (stage == "DIVE" or stage == "CRUISE") and MODE ~= "NET" and prevPos and prevPos.y > TGT.y and pos.y <= TGT.y then
+    if (stage == "DIVE" or stage == "CRUISE" or stage == "RUNIN" or stage == "DROP") and MODE ~= "NET" and prevPos and prevPos.y > TGT.y and pos.y <= TGT.y then
       local f = (prevPos.y - TGT.y) / math.max(prevPos.y - pos.y, 1e-6)
       local hx, hz = prevPos.x + (pos.x - prevPos.x) * f, prevPos.z + (pos.z - prevPos.z) * f
-      allOff()
+      local skim = MODE == "SPLASH" and C.SKIM_T > 0
+      if not skim then allOff() end
       note(string.format("ARRIVED: %.1f blocks from target, %.0f m/s, path %.0f deg down, nose %.0f deg from vertical, fuel used %s mB",
         math.sqrt((hx - TGT.x) ^ 2 + (hz - TGT.z) ^ 2), speed, math.deg(math.asin(clamp(-vel.y / math.max(speed, 1e-6), -1, 1))), tilt,
         (fuel0 and P.fuel) and tostring(fuel0 - P.fuel) or "?"))
-      save("ARRIVED")
-      return
+      if skim then
+        stage, st = "SKIM", 0
+      else
+        save("ARRIVED")
+        return
+      end
     end
     prevPos = pos
     local W
@@ -537,6 +548,31 @@ local function run()
         end
       end
       cmd = { x = 0, y = 1, z = 0 }
+    elseif stage == "RUNIN" or stage == "SKIM" then
+      if stage == "RUNIN" then
+        local L = unit({ x = TGT.x - pos.x, y = TGT.y - pos.y, z = TGT.z - pos.z })
+        local vp = add(vel, mul(L, -dot(vel, L)))
+        local Q = add(mul(vp, -C.K_RUN), { x = 0, y = C.GRAV, z = 0 })
+        local qm = math.sqrt(dot(Q, Q))
+        if qm > 0.9 * tacc then Q = mul(Q, 0.9 * tacc / qm) end
+        local qPar = dot(Q, L)
+        local qPerp = add(Q, mul(L, -qPar))
+        local aL = -qPar + math.sqrt(math.max(tacc * tacc - dot(qPerp, qPerp), 0))
+        W = add(mul(L, qPar + aL), qPerp)
+      else
+        local hvd = vh > 1 and { x = vel.x / vh, y = 0, z = vel.z / vh } or dir
+        local r = math.rad(C.SKIM_EL)
+        W = mul(unit(add(mul(hvd, math.cos(r)), { x = 0, y = math.sin(r), z = 0 })), tacc)
+        if st > C.SKIM_T then
+          allOff()
+          note(string.format("SKIM done: engine off, %.0f m/s (t %.1f)", speed, T))
+          save("SPLASHED")
+          return
+        end
+      end
+    elseif stage == "DROP" then
+      cmd = turnToward(cmd, { x = 0, y = -1, z = 0 }, math.rad(C.TURN_RATE) * dt)
+      P.thr = 0
     elseif stage == "COAST" or stage == "BURN" then
       local el = math.max(math.rad(C.COLD_EL_MIN), math.asin(clamp(C.GRAV / tacc, 0, 1)) + math.rad(C.COLD_EL_ADD))
       local aim = dh > 1 and unit(add(mul(dir, math.cos(el)), { x = 0, y = math.sin(el), z = 0 })) or { x = 0, y = 1, z = 0 }
@@ -551,7 +587,7 @@ local function run()
         end
       else
         if math.deg(math.acos(clamp(dot(nose, aim), -1, 1))) < C.BURN_OK then W = mul(aim, tacc) else W = { x = 0, y = C.GRAV + 10, z = 0 } end
-        if pos.y >= cruiseY - C.LOW_ALT or vh >= math.min(C.BURN_V, C.V_BASE + C.V_PER_BLOCK * dist0) then
+        if pos.y >= cruiseY - C.LOW_ALT or vh >= C.BURN_V then
           stage, st = "CRUISE", 0
           note(string.format("CRUISE: %.0f blocks to go, %.0f m/s, height +%.0f (t %.1f)", dh, speed, h, T))
           save("CRUISE")
@@ -580,14 +616,12 @@ local function run()
       local hd = add(dir, mul(side, clamp(-C.KSIDE * dot(vel, side) / math.max(vh, 10), -0.5, 0.5)))
       local room = math.sqrt(math.max(tacc * tacc - aY * aY, 0))
       if altE < -C.LOW_ALT then room = 0 end
-      room = math.min(room, math.max(0, 0.5 * (math.min(C.V_CRUISE, C.V_BASE + C.V_PER_BLOCK * dist0) - vh) + C.DRAG_K * vh))
+      room = math.min(room, math.max(0, 0.5 * (C.V_CRUISE - vh) + C.DRAG_K * vh))
       W = add(mul(unit(hd), room), { x = 0, y = aY, z = 0 })
       if MODE == "SPLASH" then
-        local ix, iz = impact(pos, vel)
-        local reach = (ix - pos.x) * dir.x + (iz - pos.z) * dir.z
-        if reach >= dh and vh > 5 then
-          stage, st = "DIVE", 0
-          note(string.format("DIVE (coast) at %.0f blocks, %.0f m/s, +%.0f over target (t %.1f)", dh, speed, hT, T))
+        if dh <= hT / math.tan(math.rad(C.SPLASH_ANGLE)) + speed * C.RUN_LEAD then
+          stage, st = "RUNIN", 0
+          note(string.format("RUN-IN: full power at the water, %.0f blocks, %.0f m/s, +%.0f (t %.1f)", dh, speed, hT, T))
         end
       else
         vArc = MODE == "ARC" and math.sqrt(2 * C.GRAV * math.max(hT, 1)) / math.tan(math.rad(C.ARC_ANGLE)) or 0
@@ -602,12 +636,12 @@ local function run()
         if dh <= dBrake then
           stage, st = "BRAKE", 0
           fwdB = vh > 1 and { x = vel.x / vh, y = 0, z = vel.z / vh } or dir
-          flipA = MODE == "NET" and math.deg(atan2(nose.y, dot(nose, fwdB))) or nil
+          flipA = NETLIKE and math.deg(atan2(nose.y, dot(nose, fwdB))) or nil
           note(string.format("BRAKE at %.0f blocks, %.0f m/s (to %.0f m/s), drag %.2f /s (t %.1f)", dh, vh, vArc, kE, T))
         end
       end
     elseif stage == "BRAKE" then
-      local altE = pos.y - (MODE == "NET" and math.max(cruiseY, netY) or cruiseY)
+      local altE = pos.y - (NETLIKE and math.max(cruiseY, netY) or cruiseY)
       local aY = C.GRAV + clamp(-C.KZ * altE - C.KVZ * vel.y, -5, C.UP_MAX)
       local hv = { x = vel.x, y = 0, z = vel.z }
       local side = math.sqrt(math.max((C.RETRO_THR * tacc) ^ 2 - aY * aY, 0))
@@ -674,6 +708,9 @@ local function run()
           if MODE == "HOP" then
             hopT = hopT + dt
             if hopT > C.HOP_T then stage, st = "SINK", 0 note(string.format("HOVER done, landing (t %.1f)", T)) end
+          elseif MODE == "DIVE" then
+            stage, st = "DROP", 0
+            note(string.format("DROP: engine off, nose down into the slime from +%.0f (t %.1f)", pos.y - TGT.y, T))
           else
             stage, st = "SINK", 0
             note(string.format("SINK onto the net from +%.0f (t %.1f)", pos.y - TGT.y, T))
@@ -709,7 +746,7 @@ local function run()
     if W then
       local want = unit(W)
       if stage ~= "DIVE" and not flipCmd and dot(cmd, want) < C.VIA_UP and cmd.x * want.x + cmd.z * want.z < 0 then want = turnToward(cmd, { x = 0, y = 1, z = 0 }, math.rad(C.DIVE_RATE) * dt) end
-      cmd = turnToward(cmd, want, math.rad((stage == "DIVE" or stage == "BURN" or (stage == "BRAKE" and MODE ~= "ARC")) and C.DIVE_RATE or C.CMD_RATE) * dt)
+      cmd = turnToward(cmd, want, math.rad((stage == "DIVE" or stage == "BURN" or stage == "RUNIN" or stage == "SKIM" or (stage == "BRAKE" and MODE ~= "ARC")) and C.DIVE_RATE or C.CMD_RATE) * dt)
       if stage == "TRANSFER" or stage == "SINK" or stage == "STOP" then cmd = want end
       if flipCmd then cmd = flipCmd end
       local liftP = dot(W, nose) / tacc
@@ -721,7 +758,7 @@ local function run()
     end
     local idQuiet = stage == "BOOST" and not waitTurn and not gI
     if A and A[steerN] and not idQuiet then
-      local fast = stage == "COAST" or stage == "BURN" or stage == "CRUISE" or stage == "DIVE" or stage == "BRAKE" or stage == "TURN" or stage == "STOP" or stage == "APPROACH"
+      local fast = stage == "RUNIN" or stage == "SKIM" or stage == "DROP" or stage == "COAST" or stage == "BURN" or stage == "CRUISE" or stage == "DIVE" or stage == "BRAKE" or stage == "TURN" or stage == "STOP" or stage == "APPROACH"
       local kp, kd = fast and C.KP_FAST or C.KP, fast and C.KD_FAST or C.KD
       local emax, amax = fast and C.ERR_MAX_FAST or C.ERR_MAX, fast and C.ALPHA_MAX_FAST or C.ALPHA_MAX
       local d = unit(rf(toBody(w, u, cmd)))
