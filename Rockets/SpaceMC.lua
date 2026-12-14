@@ -106,6 +106,7 @@ local C = {
   CUT_SPIN = 4,
   FUEL_DT = 1,
   FUEL_LOW = 1000,
+  ENGINE_FUEL = 1000,
   MAX_DIST = 30000,
   LOG = "spacemc.log",
   OUT = "spacemc.txt",
@@ -852,7 +853,7 @@ local function run()
     end
     if P.fuel and P.fuel < C.FUEL_LOW and not P.lowNoted then
       P.lowNoted = true
-      note(string.format("LOW FUEL: %d mB left (t %.1f)", P.fuel, T))
+      note(string.format("LOW FUEL: %d mB in the tank + ~%d in the engine (t %.1f)", P.fuel, C.ENGINE_FUEL, T))
     end
     if tn >= nextLog then
       nextLog = tn + C.LOG_DT
