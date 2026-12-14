@@ -60,9 +60,22 @@ local C = {
   ARC_NOSE_T = 2,
   BRAKE_TILT = 60,
   KBR = 0.6,
-  BRAKE_PLAN = 12,
-  FLIP_T = 1.5,
-  BRAKE_MARGIN = 60,
+  RETRO_THR = 0.9,
+  RETRO_PLAN = 0.8,
+  KE_TAU = 2,
+  ARC_BRAKE_A = 12,
+  ARC_FLIP_T = 1.5,
+  ARC_MARGIN = 60,
+  VIA_UP = 0.3,
+  K_RETRO = 1.5,
+  FLIP_RATE = 90,
+  FLIP_THR = 0.3,
+  FLIP_DONE = 20,
+  FAR_D = 25,
+  H_FAR = 8,
+  TILT_FAR = 35,
+  FLIP_T = 2,
+  BRAKE_MARGIN = 20,
   NET_H = 25,
   KH = 0.15,
   KHV = 0.6,
@@ -354,6 +367,8 @@ local function run()
   local idI, w0, boostT, vy0, vyT0, waitTurn = 1, nil, 0, nil, nil, false
   local iI = { x = 0, z = 0 }
   local gI, gThr, G, Mg, rI = nil, 0, false, {}, { x = 0, z = 0 }
+  local flipA, flipCmd, fwdB = nil, nil, nil
+  local kE, prevVh, vhNow = C.DRAG_K, nil, nil
   local aG, gA = { x = 0, z = 0 }, { x = 0, y = 0 }
   local landT, hopT, lieT, stuckT, gSatT = 0, 0, 0, 0, 0
   local cmd = nose
@@ -376,6 +391,7 @@ local function run()
     local vh = math.sqrt(vel.x * vel.x + vel.z * vel.z)
     local speed = math.sqrt(dot(vel, vel))
     local omr = rf(om)
+    prevVh, vhNow = vhNow, math.sqrt(vel.x * vel.x + vel.z * vel.z)
     local spin = math.sqrt(omr.x * omr.x + omr.z * omr.z)
     local toT = { x = TGT.x - pos.x, y = 0, z = TGT.z - pos.z }
     local dh = math.sqrt(dot(toT, toT))
@@ -512,6 +528,11 @@ local function run()
         save("CRUISE")
       end
     elseif stage == "CRUISE" then
+      if prevVh and vh > 20 and st > 2 then
+        local fwdN = vh > 1 and (nose.x * vel.x + nose.z * vel.z) / vh or 0
+        local kNow = (P.thr * tacc * fwdN - (vh - prevVh) / dt) / vh
+        kE = kE + (clamp(kNow, 0, 3) - kE) * math.min(1, dt / C.KE_TAU)
+      end
       local altE = pos.y - cruiseY
       Iz = clamp(Iz - C.KIZ * altE * dt, -4, 4)
       local aY = C.GRAV + clamp(-C.KZ * altE - C.KVZ * vel.y, -5, C.UP_MAX) + Iz
@@ -531,18 +552,39 @@ local function run()
       else
         vArc = MODE == "ARC" and math.sqrt(2 * C.GRAV * math.max(hT, 1)) / math.tan(math.rad(C.ARC_ANGLE)) or 0
         local coast = MODE == "ARC" and vArc * math.sqrt(2 * math.max(hT, 1) / C.GRAV) or 0
-        local dBrake = math.max(vh * vh - vArc * vArc, 0) / (2 * C.BRAKE_PLAN) + vh * C.FLIP_T + coast + C.BRAKE_MARGIN
+        local aRet = C.RETRO_PLAN * math.sqrt(math.max((C.RETRO_THR * tacc) ^ 2 - C.GRAV ^ 2, 1))
+        local k = clamp(kE, 0.01, 2)
+        local v1 = vh * math.exp(-k * C.FLIP_T)
+        local d1 = (vh - v1) / k
+        local d2 = math.max((v1 - vArc) / k - aRet / (k * k) * math.log((aRet + k * v1) / (aRet + k * math.min(vArc, v1))), 0)
+        local dBrake = d1 + d2 + coast + C.BRAKE_MARGIN
+        if MODE == "ARC" then dBrake = math.max(vh * vh - vArc * vArc, 0) / (2 * C.ARC_BRAKE_A) + vh * C.ARC_FLIP_T + coast + C.ARC_MARGIN end
         if dh <= dBrake then
           stage, st = "BRAKE", 0
-          note(string.format("BRAKE at %.0f blocks, %.0f m/s (to %.0f m/s) (t %.1f)", dh, vh, vArc, T))
+          fwdB = vh > 1 and { x = vel.x / vh, y = 0, z = vel.z / vh } or dir
+          flipA = MODE == "NET" and math.deg(atan2(nose.y, dot(nose, fwdB))) or nil
+          note(string.format("BRAKE at %.0f blocks, %.0f m/s (to %.0f m/s), drag %.2f /s (t %.1f)", dh, vh, vArc, kE, T))
         end
       end
     elseif stage == "BRAKE" then
       local altE = pos.y - (MODE == "NET" and math.max(cruiseY, netY) or cruiseY)
       local aY = C.GRAV + clamp(-C.KZ * altE - C.KVZ * vel.y, -5, C.UP_MAX)
       local hv = { x = vel.x, y = 0, z = vel.z }
-      local br = math.min(C.KBR * vh, aY * math.tan(math.rad(C.BRAKE_TILT)))
+      local side = math.sqrt(math.max((C.RETRO_THR * tacc) ^ 2 - aY * aY, 0))
+      local br = math.min(side, C.K_RETRO * math.max(vh - vArc, 0))
+      if MODE == "ARC" then br = math.min(C.KBR * vh, aY * math.tan(math.rad(C.BRAKE_TILT))) end
       W = add(vh > 0.1 and mul(hv, -br / vh) or { x = 0, y = 0, z = 0 }, { x = 0, y = aY, z = 0 })
+      if flipA then
+        local endA = 180 - math.deg(atan2(aY, math.max(side, 1)))
+        flipA = math.min(flipA + C.FLIP_RATE * dt, endA)
+        local r = math.rad(flipA)
+        flipCmd = unit(add(mul(fwdB, math.cos(r)), { x = 0, y = math.sin(r), z = 0 }))
+        W = { x = 0, y = aY, z = 0 }
+        if flipA >= endA and math.deg(math.acos(clamp(dot(nose, flipCmd), -1, 1))) < C.FLIP_DONE then
+          flipA, flipCmd = nil, nil
+          note(string.format("RETRO burn at %.0f m/s, %.0f blocks (t %.1f)", vh, dh, T))
+        end
+      end
       if MODE == "ARC" then
         local ix, iz = impact(pos, vel)
         local reach = (ix - pos.x) * dir.x + (iz - pos.z) * dir.z
@@ -614,20 +656,24 @@ local function run()
         Iv = clamp(Iv + C.KIV * (vyT - vel.y) * dt, -5, 5)
       end
       local ay = C.GRAV + clamp(C.KV * (vyT - vel.y), -4, 8) + Iv
-      local ax = clamp(C.KH * (hold.x - pos.x) - C.KHV * vel.x, -C.H_MAX, C.H_MAX)
-      local az = clamp(C.KH * (hold.z - pos.z) - C.KHV * vel.z, -C.H_MAX, C.H_MAX)
+      local hm = (stage == "TRANSFER" and dh > C.FAR_D) and C.H_FAR or C.H_MAX
+      local ax = clamp(C.KH * (hold.x - pos.x) - C.KHV * vel.x, -hm, hm)
+      local az = clamp(C.KH * (hold.z - pos.z) - C.KHV * vel.z, -hm, hm)
       if stage == "STOP" then
         local br = math.min(C.KBR * vh, ay * math.tan(math.rad(C.BRAKE_TILT)))
         ax, az = vh > 0.1 and -vel.x / vh * br or 0, vh > 0.1 and -vel.z / vh * br or 0
       end
-      local lim = math.tan(math.rad(stage == "STOP" and C.BRAKE_TILT or C.TILT_MAX)) * ay
+      local lim = math.tan(math.rad(stage == "STOP" and C.BRAKE_TILT or (hm > C.H_MAX and C.TILT_FAR or C.TILT_MAX))) * ay
       W = { x = clamp(ax, -lim, lim), y = ay, z = clamp(az, -lim, lim) }
     end
     if W then
       local want = unit(W)
-      cmd = turnToward(cmd, want, math.rad(stage == "DIVE" and C.DIVE_RATE or C.CMD_RATE) * dt)
+      if stage ~= "DIVE" and not flipCmd and dot(cmd, want) < C.VIA_UP and cmd.x * want.x + cmd.z * want.z < 0 then want = turnToward(cmd, { x = 0, y = 1, z = 0 }, math.rad(C.DIVE_RATE) * dt) end
+      cmd = turnToward(cmd, want, math.rad((stage == "DIVE" or (stage == "BRAKE" and MODE ~= "ARC")) and C.DIVE_RATE or C.CMD_RATE) * dt)
       if stage == "TRANSFER" or stage == "SINK" or stage == "STOP" then cmd = want end
+      if flipCmd then cmd = flipCmd end
       local liftP = dot(W, nose) / tacc
+      if flipCmd then liftP = clamp(liftP, 0, C.FLIP_THR) end
       if stage == "DIVE" and dot(W, W) < 0.01 then liftP = 0 end
       if stage ~= "DIVE" and nose.y > 0.05 then liftP = math.min(liftP, (W.y + C.VY_MARGIN) / (tacc * nose.y)) end
       P.thr = clamp(liftP, 0, 1)
