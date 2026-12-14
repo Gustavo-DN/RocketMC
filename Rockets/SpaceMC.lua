@@ -1,0 +1,551 @@
+local C = {
+  GRAV = 11,
+  THRUST_FORCE = 470,
+  COUNTDOWN = 5,
+  START_TILT = 20,
+  BOOST_THR = 0.5,
+  BOOST_T = 1,
+  NO_LIFT_T = 3,
+  ID_SETTLE = 0.2,
+  ID_POWER = 0.3,
+  ID_T = 0.15,
+  ID_GAP = 0.25,
+  ID_MIN = 0.05,
+  KP = 2.0,
+  KD = 2.2,
+  KP_FAST = 3.0,
+  KD_FAST = 2.6,
+  KI = 0.3,
+  I_MAX = 1,
+  ERR_MAX = 0.6,
+  ERR_MAX_FAST = 1.0,
+  ALPHA_MAX = 3,
+  ALPHA_MAX_FAST = 6,
+  TURN_RATE = 120,
+  TURN_EL = 5,
+  TURN_ERR = 12,
+  TURN_SAFE_H = 15,
+  TURN_MAX_T = 4,
+  CMD_RATE = 30,
+  DIVE_RATE = 120,
+  CLIMB = 100,
+  ARC_CLIMB = 150,
+  V_CRUISE = 400,
+  KZ = 0.15,
+  KVZ = 0.8,
+  KIZ = 0.03,
+  KVH = 0.5,
+  KSIDE = 2,
+  VY_MARGIN = 2,
+  LOW_ALT = 30,
+  DRAG_K = 0.09,
+  PRED_DT = 0.05,
+  PRED_N = 400,
+  K_CORR = 1,
+  CORR_MIN = 0.5,
+  HOLD_TGO = 0.4,
+  ARC_ANGLE = 50,
+  ARC_NOSE_T = 2,
+  BRAKE_TILT = 60,
+  KBR = 0.6,
+  BRAKE_PLAN = 12,
+  FLIP_T = 1.5,
+  BRAKE_MARGIN = 60,
+  NET_H = 25,
+  KH = 0.15,
+  KHV = 0.6,
+  H_MAX = 3,
+  TILT_MAX = 15,
+  TRANSFER_R = 2,
+  TRANSFER_V = 1,
+  SINK_V = 2,
+  CLIMB_V = 5,
+  KV = 1.0,
+  KIV = 0.3,
+  LAND_T = 0.8,
+  HOP_H = 12,
+  HOP_T = 6,
+  CUT_TILT = 60,
+  CUT_SPIN = 4,
+  FUEL_DT = 1,
+  FUEL_LOW = 1000,
+  MAX_DIST = 30000,
+  LOG = "spacemc.log",
+  OUT = "spacemc.txt",
+  LOG_DT = 0.25,
+}
+
+local atan2 = math.atan2 or math.atan
+local unpack = table.unpack or unpack
+local function v3(a) return { x = a.x or a[1], y = a.y or a[2], z = a.z or a[3] } end
+local function add(a, b) return { x = a.x + b.x, y = a.y + b.y, z = a.z + b.z } end
+local function mul(a, s) return { x = a.x * s, y = a.y * s, z = a.z * s } end
+local function dot(a, b) return a.x * b.x + a.y * b.y + a.z * b.z end
+local function cross(a, b) return { x = a.y * b.z - a.z * b.y, y = a.z * b.x - a.x * b.z, z = a.x * b.y - a.y * b.x } end
+local function unit(a) local l = math.sqrt(dot(a, a)) if l < 1e-9 then return { x = 0, y = 1, z = 0 } end return mul(a, 1 / l) end
+local function clamp(x, lo, hi) return math.max(lo, math.min(hi, x)) end
+local function quat(q)
+  if q.w then return q.w, { x = q.x, y = q.y, z = q.z } end
+  if q.a and q.v then return q.a, v3(q.v) end
+  if q.a then return q.a, { x = q.b, y = q.c, z = q.d } end
+  return q[4], { x = q[1], y = q[2], z = q[3] }
+end
+local function rotate(w, u, v)
+  local t = mul(cross(u, v), 2)
+  return add(add(v, mul(t, w)), cross(u, t))
+end
+local function toBody(w, u, v) return rotate(w, mul(u, -1), v) end
+local function now() return os.epoch("utc") / 1000 end
+local function turnToward(a, b, maxStep)
+  local c = clamp(dot(a, b), -1, 1)
+  local ang = math.acos(c)
+  if ang <= maxStep then return b end
+  local ax = cross(a, b)
+  if dot(ax, ax) < 1e-12 then ax = { x = 1, y = 0, z = 0 } end
+  local p = unit(cross(unit(ax), a))
+  return unit(add(mul(a, math.cos(maxStep)), mul(p, math.sin(maxStep))))
+end
+
+local args = { ... }
+if type(args[1]) == "table" then args = {} end
+local MODE = tostring(args[4] or args[1] or ""):upper()
+local TGT
+if MODE == "HOP" then
+  TGT = nil
+else
+  TGT = { x = tonumber(args[1]), y = tonumber(args[2]), z = tonumber(args[3]) }
+  if not (TGT.x and TGT.y and TGT.z) or (MODE ~= "SPLASH" and MODE ~= "ARC" and MODE ~= "NET") then
+    print("Usage: SpaceMC <x> <y> <z> SPLASH|ARC|NET")
+    print("       SpaceMC HOP   (test: hop and land)")
+    print("y = water surface, slime top or net height")
+    return
+  end
+end
+
+if not sublevel then print("Not on a Sable sub-level.") return end
+local engName, eng, steer, steerN, tankName
+for _, n in ipairs(peripheral.getNames()) do
+  if peripheral.hasType(n, "liquid_vector_thruster") and not eng then engName, eng = n, peripheral.wrap(n) end
+  if peripheral.hasType(n, "rcs_thruster") then
+    local p = peripheral.wrap(n)
+    local ok, c = pcall(p.getNozzleCount)
+    c = ok and c or 0
+    if c > 1 and not steer then steer, steerN = { p = p, name = n }, c end
+  end
+end
+for _, n in ipairs(peripheral.getNames()) do
+  if n ~= engName and peripheral.hasType(n, "fluid_storage") and not peripheral.hasType(n, "rcs_thruster") and not peripheral.hasType(n, "liquid_vector_thruster") then tankName = tankName or n end
+end
+if not eng then print("No liquid vector thruster found.") return end
+if not steer then print("No multi-nozzle RCS found (steering).") return end
+
+local P = { thr = 0, eT = 0, noz = {}, fuel = nil, nextFuel = 0 }
+for i = 1, steerN do P.noz[i] = 0 end
+local pos, w, u, vel, om, loopMs
+local function tick()
+  local p, v, o
+  local q = P.thr * 15 + P.eT
+  local steps = math.floor(q + 0.5)
+  P.eT = clamp(q - steps, -1, 1)
+  local thr = clamp(steps / 15, 0, 1)
+  local fns = {
+    function() p = sublevel.getLogicalPose() end,
+    function() v = sublevel.getLinearVelocity() end,
+    function() o = sublevel.getAngularVelocity() end,
+    function() pcall(eng.setThrustNormalized, thr) end,
+    function() pcall(eng.setVector, 0, 0) end,
+  }
+  for i = 1, steerN do fns[#fns + 1] = function() pcall(steer.p.setNozzlePowerNormalized, i, P.noz[i]) end end
+  local t = now()
+  if t >= P.nextFuel then
+    P.nextFuel = t + C.FUEL_DT
+    if tankName then
+      fns[#fns + 1] = function() pcall(eng.pullFluid, tankName) end
+      fns[#fns + 1] = function()
+        local ok, c = pcall(peripheral.call, tankName, "tanks")
+        if ok and type(c) == "table" then
+          local a = 0
+          for _, f in pairs(c) do a = a + (type(f) == "table" and f.amount or 0) end
+          P.fuel = a
+        end
+      end
+    end
+  end
+  parallel.waitForAll(unpack(fns))
+  loopMs = (now() - t) * 1000
+  w, u = quat(p.orientation)
+  pos, vel, om = v3(p.position), v3(v), v3(o)
+end
+local function allOff()
+  P.thr = 0
+  P.eT = 0
+  for i = 1, steerN do P.noz[i] = 0 end
+  pcall(tick)
+end
+
+local out, log = {}, nil
+local function note(s)
+  out[#out + 1] = s
+  if log then log.writeLine("EVENT " .. s) log.flush() end
+  print(s)
+end
+local function save(status)
+  local f = fs.open(C.OUT, "w")
+  if not f then return end
+  f.writeLine("SPACEMC " .. MODE .. ": " .. status)
+  for _, s in ipairs(out) do f.writeLine(s) end
+  f.close()
+end
+
+local NB, PB, QB
+local function rf(v) return { x = dot(v, PB), y = dot(v, NB), z = dot(v, QB) } end
+
+local A = {}
+local abort = false
+local function allocate(ax, az)
+  for i = 1, steerN do P.noz[i] = 0 end
+  local rx, rz = ax, az
+  for _ = 1, 2 do
+    local best, bi = 0, nil
+    for i = 1, steerN do
+      local a = A[i]
+      local m2 = a.x * a.x + a.z * a.z
+      if m2 > 1e-6 and P.noz[i] == 0 then
+        local s = (rx * a.x + rz * a.z) / m2
+        if s > best then best, bi = s, i end
+      end
+    end
+    if not bi then break end
+    local p = math.min(best, 1)
+    P.noz[bi] = p
+    rx, rz = rx - A[bi].x * p, rz - A[bi].z * p
+  end
+end
+
+local function findAxes()
+  local it = sublevel.getInertiaTensor()
+  local d = { it[1][1] or it[1].x, it[2][2] or it[2].y, it[3][3] or it[3].z }
+  local k = 1
+  for i = 2, 3 do if d[i] < d[k] then k = i end end
+  local e = { { x = 1, y = 0, z = 0 }, { x = 0, y = 1, z = 0 }, { x = 0, y = 0, z = 1 } }
+  NB = e[k]
+  if rotate(w, u, NB).y < 0 then NB = mul(NB, -1) end
+  PB = e[(k + 1) % 3 + 1]
+  QB = cross(PB, NB)
+  local names = { "x", "y", "z" }
+  return string.format("%s%s", rotate(w, u, NB).y >= 0 and (dot(NB, e[k]) > 0 and "+" or "-") or "?", names[k]), d
+end
+
+local function run()
+  local mass = sublevel.getMass()
+  tick()
+  local axisName, diag = findAxes()
+  local nose = rotate(w, u, NB)
+  if nose.y < math.cos(math.rad(C.START_TILT)) then error("Stand the rocket upright first", 0) end
+  local start = pos
+  if MODE == "HOP" then TGT = { x = start.x, y = start.y, z = start.z } end
+  local dist0 = math.sqrt((TGT.x - start.x) ^ 2 + (TGT.z - start.z) ^ 2)
+  if dist0 > C.MAX_DIST then error(string.format("Target %.0f blocks away (max %d)", dist0, C.MAX_DIST), 0) end
+  local cruiseY = math.max(start.y, TGT.y) + (MODE == "ARC" and C.ARC_CLIMB or C.CLIMB)
+  local netY = TGT.y + C.NET_H
+  local tacc = C.THRUST_FORCE / math.max(mass or 8, 0.5)
+  local function impact(p, v)
+    local x, y, z, vx, vy, vz = p.x, p.y, p.z, v.x, v.y, v.z
+    local k, h = C.DRAG_K, C.PRED_DT
+    for i = 1, C.PRED_N do
+      vx, vz = vx - k * vx * h, vz - k * vz * h
+      vy = vy + (-C.GRAV - k * vy) * h
+      x, y, z = x + vx * h, y + vy * h, z + vz * h
+      if y <= TGT.y then return x, z, i * h end
+    end
+    return x, z, C.PRED_N * h
+  end
+  log = fs.open(C.LOG, "w")
+  note(string.format("START %s to %.0f %.0f %.0f: %.0f blocks. Nose = body %s, inertia %.2f %.2f %.2f, mass %.2f", MODE, TGT.x, TGT.y, TGT.z, dist0, axisName, diag[1], diag[2], diag[3], mass or 0))
+  note(string.format("engine %s, steering RCS %s (%d nozzles), tank %s", engName, steer.name, steerN, tostring(tankName)))
+  print("Backspace: abort and land.")
+  for i = C.COUNTDOWN, 1, -1 do
+    if abort then save("CANCELLED") return end
+    print("Launch in " .. i) sleep(1)
+  end
+  log.writeLine("t stage thr n1 n2 n3 n4 h vy vh tilt dist speed fuel x y z")
+  local t0, tl, nextLog = now(), now(), 0
+  local stage, st = "BOOST", 0
+  local Iv, Iz = 0, 0
+  local idI, w0, boostT, vy0, vyT0, waitTurn = 1, nil, 0, nil, nil, false
+  local iI = { x = 0, z = 0 }
+  local landT, hopT = 0, 0
+  local cmd = nose
+  local prevPos
+  local fuel0
+  local vArc
+  note("BOOST")
+  while true do
+    tick()
+    if P.fuel and not fuel0 then fuel0 = P.fuel end
+    local tn = now()
+    local dt = clamp(tn - tl, 0.01, 0.3)
+    tl = tn
+    local T = tn - t0
+    st = st + dt
+    nose = rotate(w, u, NB)
+    local tilt = math.deg(math.acos(clamp(nose.y, -1, 1)))
+    local h = pos.y - start.y
+    local hT = pos.y - TGT.y
+    local vh = math.sqrt(vel.x * vel.x + vel.z * vel.z)
+    local speed = math.sqrt(dot(vel, vel))
+    local omr = rf(om)
+    local spin = math.sqrt(omr.x * omr.x + omr.z * omr.z)
+    local toT = { x = TGT.x - pos.x, y = 0, z = TGT.z - pos.z }
+    local dh = math.sqrt(dot(toT, toT))
+    local dir = dh > 1 and mul(toT, 1 / dh) or { x = 0, y = 0, z = 0 }
+    if (stage == "BOOST" or stage == "TURN") and h < 4 and st > 1 and (tilt > C.CUT_TILT or spin > C.CUT_SPIN) then
+      allOff()
+      note(string.format("CUT near the ground: tilt %.0f spin %.1f", tilt, spin))
+      save("CUT")
+      return
+    end
+    if abort and stage ~= "BRAKE" and stage ~= "APPROACH" and stage ~= "TRANSFER" and stage ~= "SINK" and stage ~= "STOP" then
+      note(string.format("ABORT at %.1f m/s: braking and landing below", speed))
+      stage, st, MODE = "STOP", 0, "ABORT"
+    end
+    if (stage == "DIVE" or stage == "CRUISE") and MODE ~= "NET" and prevPos and prevPos.y > TGT.y and pos.y <= TGT.y then
+      local f = (prevPos.y - TGT.y) / math.max(prevPos.y - pos.y, 1e-6)
+      local hx, hz = prevPos.x + (pos.x - prevPos.x) * f, prevPos.z + (pos.z - prevPos.z) * f
+      allOff()
+      note(string.format("ARRIVED: %.1f blocks from target, %.0f m/s, path %.0f deg down, nose %.0f deg from vertical, fuel used %s mB",
+        math.sqrt((hx - TGT.x) ^ 2 + (hz - TGT.z) ^ 2), speed, math.deg(math.asin(clamp(-vel.y / math.max(speed, 1e-6), -1, 1))), tilt,
+        (fuel0 and P.fuel) and tostring(fuel0 - P.fuel) or "?"))
+      save("ARRIVED")
+      return
+    end
+    prevPos = pos
+    local W
+    if stage == "BOOST" then
+      P.thr = C.BOOST_THR
+      boostT = boostT + dt
+      if boostT > C.NO_LIFT_T and h < 0.5 then
+        allOff()
+        note("NO LIFTOFF (empty, docked or too heavy?)")
+        save("NO LIFTOFF")
+        return
+      end
+      if h > 0.3 and not vy0 then vy0, vyT0 = vel.y, boostT end
+      local k = st - C.ID_SETTLE
+      for i = 1, steerN do P.noz[i] = 0 end
+      if not waitTurn and k >= 0 then
+        if not w0 then w0 = omr end
+        if k < C.ID_T then P.noz[idI] = C.ID_POWER end
+        if k >= C.ID_T + C.ID_GAP then
+          local s = 1 / (C.ID_POWER * C.ID_T)
+          A[idI] = { x = (omr.x - w0.x) * s, y = (omr.y - w0.y) * s, z = (omr.z - w0.z) * s }
+          note(string.format("NOZZLE %d: pitch %+.2f  roll %+.2f  yaw %+.2f rad/s2", idI, A[idI].x, A[idI].y, A[idI].z))
+          idI, st, w0 = idI + 1, C.ID_SETTLE - 0.05, nil
+          if idI > steerN then
+            local okx, okz = false, false
+            for i = 1, steerN do
+              if math.abs(A[i].x) > C.ID_MIN then okx = true end
+              if math.abs(A[i].z) > C.ID_MIN then okz = true end
+            end
+            if not (okx and okz) then
+              A = nil
+              note("STEERING MAP INCOMPLETE: landing straight down")
+              stage, st, MODE = "SINK", 0, "ABORT"
+            else
+              waitTurn = true
+            end
+          end
+        end
+      end
+      if waitTurn and boostT >= C.BOOST_T and vy0 then
+        local a = (vel.y - vy0) / math.max(boostT - vyT0, 0.2) + C.GRAV
+        tacc = clamp(a / C.BOOST_THR, C.GRAV * 1.2, 400)
+        note(string.format("THRUST %.1f m/s2 at full throttle (hover %.2f), height +%.0f, climbing %.0f m/s (t %.1f)", tacc, C.GRAV / tacc, h, vel.y, T))
+        if MODE == "HOP" then
+          stage, st = "TRANSFER", 0
+          netY = start.y + C.HOP_H
+        else
+          stage, st = "TURN", 0
+        end
+      end
+      cmd = { x = 0, y = 1, z = 0 }
+    elseif stage == "TURN" then
+      local el = math.asin(clamp(C.GRAV / tacc, 0, 1)) + math.rad(C.TURN_EL)
+      local want = unit(add(mul(dir, math.cos(el)), { x = 0, y = math.sin(el), z = 0 }))
+      cmd = turnToward(cmd, want, math.rad(C.TURN_RATE) * dt)
+      P.thr = 0
+      if math.deg(math.acos(clamp(dot(nose, want), -1, 1))) < C.TURN_ERR or (vel.y < 0 and h < C.TURN_SAFE_H) or st > C.TURN_MAX_T then
+        stage, st = "CRUISE", 0
+        note(string.format("CRUISE: full power, %.0f blocks to go (t %.1f)", dh, T))
+        save("CRUISE")
+      end
+    elseif stage == "CRUISE" then
+      local altE = pos.y - cruiseY
+      Iz = clamp(Iz - C.KIZ * altE * dt, -4, 4)
+      local aY = C.GRAV + clamp(-C.KZ * altE - C.KVZ * vel.y, -5, 5) + Iz
+      local side = { x = -dir.z, y = 0, z = dir.x }
+      local hd = add(dir, mul(side, clamp(-C.KSIDE * dot(vel, side) / math.max(vh, 10), -0.5, 0.5)))
+      local room = math.sqrt(math.max(tacc * tacc - aY * aY, 0))
+      if altE < -C.LOW_ALT then room = 0 end
+      W = add(mul(unit(hd), room), { x = 0, y = aY, z = 0 })
+      if MODE == "SPLASH" then
+        local ix, iz = impact(pos, vel)
+        local reach = (ix - pos.x) * dir.x + (iz - pos.z) * dir.z
+        if reach >= dh and vh > 5 then
+          stage, st = "DIVE", 0
+          note(string.format("DIVE (coast) at %.0f blocks, %.0f m/s, +%.0f over target (t %.1f)", dh, speed, hT, T))
+        end
+      else
+        vArc = MODE == "ARC" and math.sqrt(2 * C.GRAV * math.max(hT, 1)) / math.tan(math.rad(C.ARC_ANGLE)) or 0
+        local coast = MODE == "ARC" and vArc * math.sqrt(2 * math.max(hT, 1) / C.GRAV) or 0
+        local dBrake = math.max(vh * vh - vArc * vArc, 0) / (2 * C.BRAKE_PLAN) + vh * C.FLIP_T + coast + C.BRAKE_MARGIN
+        if dh <= dBrake then
+          stage, st = "BRAKE", 0
+          note(string.format("BRAKE at %.0f blocks, %.0f m/s (to %.0f m/s) (t %.1f)", dh, vh, vArc, T))
+        end
+      end
+    elseif stage == "BRAKE" then
+      local altE = pos.y - (MODE == "NET" and math.max(cruiseY, netY) or cruiseY)
+      local aY = C.GRAV + clamp(-C.KZ * altE - C.KVZ * vel.y, -5, 5)
+      local hv = { x = vel.x, y = 0, z = vel.z }
+      local br = math.min(C.KBR * vh, aY * math.tan(math.rad(C.BRAKE_TILT)))
+      W = add(vh > 0.1 and mul(hv, -br / vh) or { x = 0, y = 0, z = 0 }, { x = 0, y = aY, z = 0 })
+      if MODE == "ARC" then
+        local ix, iz = impact(pos, vel)
+        local reach = (ix - pos.x) * dir.x + (iz - pos.z) * dir.z
+        if reach >= dh then
+          stage, st = "DIVE", 0
+          note(string.format("DIVE (coast) at %.0f blocks, %.0f m/s, +%.0f over target (t %.1f)", dh, speed, hT, T))
+        elseif vh <= vArc + 2 then
+          stage, st = "APPROACH", 0
+          note(string.format("APPROACH at %.0f m/s, %.0f blocks (t %.1f)", vh, dh, T))
+        end
+      elseif vh < C.TRANSFER_V * 3 then
+        stage, st = "TRANSFER", 0
+        note(string.format("TRANSFER: %.0f blocks from the net (t %.1f)", dh, T))
+      end
+    elseif stage == "APPROACH" then
+      local altE = pos.y - cruiseY
+      Iz = clamp(Iz - C.KIZ * altE * dt, -4, 4)
+      local aY = C.GRAV + clamp(-C.KZ * altE - C.KVZ * vel.y, -5, 5) + Iz
+      local aH = mul(add(mul(dir, vArc), mul({ x = vel.x, y = 0, z = vel.z }, -1)), C.KVH)
+      local aHm = math.sqrt(dot(aH, aH))
+      local room = math.min(math.sqrt(math.max(tacc * tacc - aY * aY, 0)), aY * math.tan(math.rad(C.BRAKE_TILT)))
+      if aHm > room then aH = mul(aH, room / aHm) end
+      W = add(aH, { x = 0, y = aY, z = 0 })
+      local ix, iz = impact(pos, vel)
+      if (ix - pos.x) * dir.x + (iz - pos.z) * dir.z >= dh then
+        stage, st = "DIVE", 0
+        note(string.format("DIVE (coast) at %.0f blocks, %.0f m/s, +%.0f over target (t %.1f)", dh, speed, hT, T))
+      end
+    elseif stage == "DIVE" then
+      local ix, iz, tgo = impact(pos, vel)
+      local m = { x = TGT.x - ix, y = 0, z = TGT.z - iz }
+      local aC = mul(m, C.K_CORR * 2 / math.max(tgo, 0.6) ^ 2)
+      local am = math.sqrt(dot(aC, aC))
+      if am > tacc then aC = mul(aC, tacc / am) am = tacc end
+      local holdT = MODE == "ARC" and C.ARC_NOSE_T or C.HOLD_TGO
+      if am > C.CORR_MIN and tgo > holdT then W = aC else W = mul(unit(vel), 0.001) end
+    else
+      local vyT = 0
+      local hold = { x = TGT.x, z = TGT.z }
+      if stage == "STOP" then
+        hold = { x = pos.x, z = pos.z }
+        if vh < 2 then stage, st = "SINK", 0 note(string.format("STOPPED at %.0f %.0f %.0f, descending", pos.x, pos.y, pos.z)) end
+      elseif stage == "TRANSFER" then
+        vyT = clamp(0.4 * (netY - pos.y), -C.CLIMB_V, C.CLIMB_V)
+        if dh < C.TRANSFER_R and vh < C.TRANSFER_V and math.abs(netY - pos.y) < 3 then
+          if MODE == "HOP" then
+            hopT = hopT + dt
+            if hopT > C.HOP_T then stage, st = "SINK", 0 note(string.format("HOVER done, landing (t %.1f)", T)) end
+          else
+            stage, st = "SINK", 0
+            note(string.format("SINK onto the net from +%.0f (t %.1f)", pos.y - TGT.y, T))
+          end
+        end
+      end
+      if stage == "SINK" then
+        if MODE == "ABORT" then hold = { x = pos.x - vel.x, z = pos.z - vel.z } end
+        vyT = -C.SINK_V
+        if st > 2 and math.abs(vel.y) < 0.3 and vh < 0.5 then landT = landT + dt else landT = 0 end
+        if landT > C.LAND_T then
+          allOff()
+          note(string.format("LANDED at %.0f %.0f %.0f: %.1f blocks from target, tilt %.0f deg, fuel used %s mB",
+            pos.x, pos.y, pos.z, dh, tilt, (fuel0 and P.fuel) and tostring(fuel0 - P.fuel) or "?"))
+          save("LANDED")
+          return
+        end
+      end
+      Iv = clamp(Iv + C.KIV * (vyT - vel.y) * dt, -5, 5)
+      local ay = C.GRAV + clamp(C.KV * (vyT - vel.y), -4, 4) + Iv
+      local ax = clamp(C.KH * (hold.x - pos.x) - C.KHV * vel.x, -C.H_MAX, C.H_MAX)
+      local az = clamp(C.KH * (hold.z - pos.z) - C.KHV * vel.z, -C.H_MAX, C.H_MAX)
+      if stage == "STOP" then
+        local br = math.min(C.KBR * vh, ay * math.tan(math.rad(C.BRAKE_TILT)))
+        ax, az = vh > 0.1 and -vel.x / vh * br or 0, vh > 0.1 and -vel.z / vh * br or 0
+      end
+      local lim = math.tan(math.rad(stage == "STOP" and C.BRAKE_TILT or C.TILT_MAX)) * ay
+      W = { x = clamp(ax, -lim, lim), y = ay, z = clamp(az, -lim, lim) }
+    end
+    if W then
+      local want = unit(W)
+      cmd = turnToward(cmd, want, math.rad(stage == "DIVE" and C.DIVE_RATE or C.CMD_RATE) * dt)
+      if stage == "TRANSFER" or stage == "SINK" or stage == "STOP" then cmd = want end
+      local liftP = dot(W, nose) / tacc
+      if stage == "DIVE" and dot(W, W) < 0.01 then liftP = 0 end
+      if stage ~= "DIVE" and nose.y > 0.05 then liftP = math.min(liftP, (W.y + C.VY_MARGIN) / (tacc * nose.y)) end
+      P.thr = clamp(liftP, 0, 1)
+    end
+    if A and stage ~= "BOOST" then
+      local fast = stage == "CRUISE" or stage == "DIVE" or stage == "BRAKE" or stage == "TURN" or stage == "STOP" or stage == "APPROACH"
+      local kp, kd = fast and C.KP_FAST or C.KP, fast and C.KD_FAST or C.KD
+      local emax, amax = fast and C.ERR_MAX_FAST or C.ERR_MAX, fast and C.ALPHA_MAX_FAST or C.ALPHA_MAX
+      local d = unit(rf(toBody(w, u, cmd)))
+      local s = math.sqrt(d.x * d.x + d.z * d.z)
+      local ex, ez = 0, 0
+      if s > 1e-9 then
+        local a = math.min(atan2(s, d.y), emax) / s
+        ex, ez = d.z * a, -d.x * a
+      end
+      iI.x = clamp(iI.x + ex * dt, -C.I_MAX, C.I_MAX)
+      iI.z = clamp(iI.z + ez * dt, -C.I_MAX, C.I_MAX)
+      allocate(clamp(kp * ex + C.KI * iI.x - kd * omr.x, -amax, amax), clamp(kp * ez + C.KI * iI.z - kd * omr.z, -amax, amax))
+    elseif stage ~= "BOOST" then
+      for i = 1, steerN do P.noz[i] = 0 end
+    end
+    if P.fuel and P.fuel < C.FUEL_LOW and not P.lowNoted then
+      P.lowNoted = true
+      note(string.format("LOW FUEL: %d mB left (t %.1f)", P.fuel, T))
+    end
+    if tn >= nextLog then
+      nextLog = tn + C.LOG_DT
+      log.writeLine(string.format("%.2f %s %.2f %.2f %.2f %.2f %.2f %.1f %+.1f %.1f %.0f %.0f %.1f %s %.0f %.0f %.0f", T, stage, P.thr,
+        P.noz[1] or 0, P.noz[2] or 0, P.noz[3] or 0, P.noz[4] or 0, h, vel.y, vh, tilt, dh, speed, tostring(P.fuel or "NA"), pos.x, pos.y, pos.z))
+      log.flush()
+    end
+  end
+end
+
+local function keys_()
+  while true do
+    local ev, k = os.pullEventRaw()
+    if ev == "terminate" or (ev == "key" and k == keys.backspace) then abort = true end
+  end
+end
+local old = os.pullEvent
+os.pullEvent = os.pullEventRaw
+local ok, err = pcall(parallel.waitForAny, run, keys_)
+os.pullEvent = old
+if not ok then
+  note("ERROR " .. tostring(err))
+  save("ERROR")
+  if pos and P.thr > 0 then
+    P.thr = clamp(P.thr, 0.05, 0.3)
+    pcall(tick)
+    print("Engine left on low. Take over manually.")
+  else
+    allOff()
+  end
+end
+if log then pcall(log.close) end
+print("Results: " .. C.OUT .. " and " .. C.LOG)

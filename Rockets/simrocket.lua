@@ -21,7 +21,8 @@ local DSAT = tonumber(os.getenv("DSAT") or 0)
 local DV0 = tonumber(os.getenv("DV0") or 55)
 local FRICV = tonumber(os.getenv("FRICV") or 0)
 local GHOLD = tonumber(os.getenv("GHOLD") or 0)
-local FWD = PLANE and { x = 0, y = 0, z = 1 } or { x = 0, y = 1, z = 0 }
+local SIDEWAYS = os.getenv("SIDEWAYS") ~= nil
+local FWD = PLANE and { x = 0, y = 0, z = 1 } or (SIDEWAYS and { x = 1, y = 0, z = 0 } or { x = 0, y = 1, z = 0 })
 local INER = tonumber(os.getenv("INERTIA") or (PLANE and 3.15 or 15.57))
 local TACC = tonumber(os.getenv("TACC") or 427 / MASS)
 local AX = tonumber(os.getenv("AX") or 3.37) * 15.57 / INER
@@ -50,6 +51,7 @@ S = { pos = { x = 0, y = shuttle and SY or GROUND, z = 0 }, vel = PLANE and { x 
   q = { w = math.cos(h0 / 2), x = 0, y = math.sin(h0 / 2), z = 0 }, attached = shuttle, maxTilt = 0, maxSpin = 0, maxV = 0 }
 local p0 = math.rad(tonumber(os.getenv("PITCH0") or 0))
 if p0 ~= 0 then S.q = qmul(S.q, { w = math.cos(-p0 / 2), x = math.sin(-p0 / 2), y = 0, z = 0 }) end
+if SIDEWAYS then S.q = qmul(S.q, { w = math.cos(math.pi / 4), x = 0, y = 0, z = math.sin(math.pi / 4) }) end
 local PROT = tonumber(os.getenv("PROT") or 0)
 local QOFF = { w = math.cos(-PROT * math.pi / 4), x = 0, y = math.sin(-PROT * math.pi / 4), z = 0 }
 local Eng = { thr = 0, tx = 0, ty = 0, gx = 0, gy = 0 }
@@ -213,6 +215,7 @@ sublevel = {
       if PROT ~= 0 then a, b = b, a end
       return { { a, 0, 0 }, { 0, 4.65, 0 }, { 0, 0, b }, rows = 3, columns = 3 }
     end
+    if SIDEWAYS then return { { 0.92, 0, 0 }, { 0, INER, 0 }, { 0, 0, INER }, rows = 3, columns = 3 } end
     return { { INER, 0, 0 }, { 0, 0.92, 0 }, { 0, 0, INER }, rows = 3, columns = 3 }
   end,
   getMass = function() return (S.attached and not os.getenv("NOMASS")) and 60 or MASS end,
