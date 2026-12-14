@@ -8,11 +8,11 @@ local C = {
   BOOST_ACC = 10,
   BOOST_K = 1.5,
   LIFT_RAMP = 0.3,
-  DESC_FAST = 12,
+  DESC_FAST = 8,
   DESC_A = 3,
   GO_VY = 15,
   GO_ACC = 25,
-  GO_H = 30,
+  GO_H = 60,
   BOOST_T = 1,
   NO_LIFT_T = 3,
   ID_SETTLE = 0.2,
@@ -91,7 +91,17 @@ local C = {
   G_MIN = 2,
   G_TAU = 0.4,
   G_LAG = 0.23,
-  GMAX = 0.4,
+  GMAX = 0.25,
+  G_SHARE = 0.5,
+  G_ID_TILT = 30,
+  G_RATIO = 2.5,
+  G_SHARE_ERR = 10,
+  G_OFF_ERR = 15,
+  G_OFF_T = 1.5,
+  GROUND_H = 15,
+  LIE_T = 2,
+  STUCK_K = 1.6,
+  STUCK_T = 5,
   G_THR_MIN = 0.04,
 }
 
@@ -343,9 +353,9 @@ local function run()
   local Iv, Iz = 0, 0
   local idI, w0, boostT, vy0, vyT0, waitTurn = 1, nil, 0, nil, nil, false
   local iI = { x = 0, z = 0 }
-  local gI, gThr, G, Mg = nil, 0, false, {}
+  local gI, gThr, G, Mg, rI = nil, 0, false, {}, { x = 0, z = 0 }
   local aG, gA = { x = 0, z = 0 }, { x = 0, y = 0 }
-  local landT, hopT = 0, 0
+  local landT, hopT, lieT, stuckT, gSatT = 0, 0, 0, 0, 0
   local cmd = nose
   local prevPos
   local fuel0
@@ -373,6 +383,15 @@ local function run()
     if (stage == "BOOST" or stage == "TURN") and h < 4 and st > 1 and (tilt > C.CUT_TILT or spin > C.CUT_SPIN) then
       allOff()
       note(string.format("CUT near the ground: tilt %.0f spin %.1f", tilt, spin))
+      save("CUT")
+      return
+    end
+    local low = math.abs(h) < C.GROUND_H or math.abs(pos.y - TGT.y) < C.GROUND_H
+    if low and stage ~= "BOOST" and speed < 1 and tilt > C.CUT_TILT then lieT = lieT + dt else lieT = 0 end
+    if low and (stage == "TRANSFER" or stage == "SINK") and speed < 0.3 and P.thr > C.STUCK_K * C.GRAV / tacc then stuckT = stuckT + dt else stuckT = 0 end
+    if lieT > C.LIE_T or stuckT > C.STUCK_T then
+      allOff()
+      note(string.format("CUT on the ground: %s (tilt %.0f, %.0f blocks from target)", lieT > C.LIE_T and "lying on its side" or "stuck, not moving at high throttle", tilt, dh))
       save("CUT")
       return
     end
@@ -440,11 +459,15 @@ local function run()
           end
         end
       end
+      if gI and not waitTurn and tilt > C.G_ID_TILT then
+        gI, G, waitTurn, P.gx, P.gy = nil, false, true, 0, 0
+        note(string.format("GIMBAL test stopped: tilt %.0f deg, RCS steering only", tilt))
+      end
       if gI and not waitTurn then
         local kg = st - C.ID_SETTLE
         P.gx, P.gy = 0, 0
         if kg >= 0 then
-          if not w0 then w0, gThr = omr, 0 end
+          if not w0 then w0, gThr, rI = omr, 0, { x = 0, z = 0 } end
           local ax2, sg = math.ceil(gI / 2), gI % 2 == 1 and 1 or -1
           if kg < C.G_ID_T then
             if ax2 == 1 then P.gx = sg * C.G_ID else P.gy = sg * C.G_ID end
@@ -453,13 +476,13 @@ local function run()
           if kg >= C.G_ID_T + C.G_ID_GAP then
             local sc = sg / (2 * C.G_ID * math.max(gThr, 1e-3))
             if sg > 0 then Mg[ax2] = { x = 0, z = 0 } end
-            Mg[ax2].x, Mg[ax2].z = Mg[ax2].x + (omr.x - w0.x) * sc, Mg[ax2].z + (omr.z - w0.z) * sc
+            Mg[ax2].x, Mg[ax2].z = Mg[ax2].x + (omr.x - w0.x - rI.x) * sc, Mg[ax2].z + (omr.z - w0.z - rI.z) * sc
             if sg < 0 then note(string.format("GIMBAL %s: pitch %+.1f  yaw %+.1f rad/s2 per unit gimbal at full throttle", ax2 == 1 and "X" or "Y", Mg[ax2].x, Mg[ax2].z)) end
             gI, st, w0 = gI + 1, 0, nil
             if gI > 4 then
               local det = Mg[1].x * Mg[2].z - Mg[2].x * Mg[1].z
               local m1, m2 = math.sqrt(Mg[1].x ^ 2 + Mg[1].z ^ 2), math.sqrt(Mg[2].x ^ 2 + Mg[2].z ^ 2)
-              G = m1 > C.G_MIN and m2 > C.G_MIN and math.abs(det) > 0.3 * m1 * m2
+              G = m1 > C.G_MIN and m2 > C.G_MIN and math.abs(det) > 0.3 * m1 * m2 and math.max(m1, m2) < C.G_RATIO * math.min(m1, m2)
               note(G and "GIMBAL steering ON (slow part), RCS fast part" or "GIMBAL map weak or skewed: RCS steering only")
               waitTurn, gA.x, gA.y = true, 0, 0
             end
@@ -609,13 +632,14 @@ local function run()
       if stage ~= "DIVE" and nose.y > 0.05 then liftP = math.min(liftP, (W.y + C.VY_MARGIN) / (tacc * nose.y)) end
       P.thr = clamp(liftP, 0, 1)
     end
-    local idQuiet = stage == "BOOST" and not waitTurn and not (gI and st < C.ID_SETTLE)
+    local idQuiet = stage == "BOOST" and not waitTurn and not gI
     if A and A[steerN] and not idQuiet then
       local fast = stage == "CRUISE" or stage == "DIVE" or stage == "BRAKE" or stage == "TURN" or stage == "STOP" or stage == "APPROACH"
       local kp, kd = fast and C.KP_FAST or C.KP, fast and C.KD_FAST or C.KD
       local emax, amax = fast and C.ERR_MAX_FAST or C.ERR_MAX, fast and C.ALPHA_MAX_FAST or C.ALPHA_MAX
       local d = unit(rf(toBody(w, u, cmd)))
       local s = math.sqrt(d.x * d.x + d.z * d.z)
+      local errDeg = math.deg(atan2(s, d.y))
       local ex, ez = 0, 0
       if s > 1e-9 then
         local a = math.min(atan2(s, d.y), emax) / s
@@ -638,10 +662,19 @@ local function run()
       if G then
         local f = math.min(1, dt / C.G_LAG)
         gA.x, gA.y = gA.x + (P.gx - gA.x) * f, gA.y + (P.gy - gA.y) * f
-        ax = ax - (Mg[1].x * gA.x + Mg[2].x * gA.y) * P.thr
-        az = az - (Mg[1].z * gA.x + Mg[2].z * gA.y) * P.thr
+        if (math.abs(P.gx) >= C.GMAX * 0.95 or math.abs(P.gy) >= C.GMAX * 0.95) and errDeg > C.G_OFF_ERR then gSatT = gSatT + dt else gSatT = 0 end
+        if gSatT > C.G_OFF_T then
+          G, P.gx, P.gy = false, 0, 0
+          note(string.format("GIMBAL OFF: saturated %.1f s with %.0f deg error, RCS only (t %.1f)", gSatT, errDeg, T))
+        elseif errDeg < C.G_SHARE_ERR then
+          ax = ax - C.G_SHARE * (Mg[1].x * gA.x + Mg[2].x * gA.y) * P.thr
+          az = az - C.G_SHARE * (Mg[1].z * gA.x + Mg[2].z * gA.y) * P.thr
+        end
       end
       allocate(ax, az)
+      if gI and not waitTurn and w0 then
+        for i = 1, steerN do rI.x, rI.z = rI.x + A[i].x * P.noz[i] * dt, rI.z + A[i].z * P.noz[i] * dt end
+      end
     elseif stage ~= "BOOST" then
       P.gx, P.gy = 0, 0
       for i = 1, steerN do P.noz[i] = 0 end
