@@ -62,6 +62,8 @@ local C = {
   LATCH_ON_R = 7,
   DOCK_MASS = 0.15,
   OWN_R = 8,
+  WAIT_R = 256,
+  WAIT_DT = 0.2,
   TV_TAU = 0.4,
   LOST_WAIT = 3,
   LOST_LAND = 30,
@@ -425,9 +427,35 @@ local function run()
   note(string.format("START %s to %.0f %.0f %.0f: %.0f blocks. Nose = body %s, inertia %.2f %.2f %.2f, mass %.2f", MODE, TGT.x, TGT.y, TGT.z, dist0, axisName, diag[1], diag[2], diag[3], mass or 0))
   note(string.format("engine %s, steering RCS %s (%d nozzles), tank %s, gravity %.2f", engName, steer.name, steerN, tostring(tankName), C.GRAV))
   print("Backspace: abort and land.")
-  for i = C.COUNTDOWN, 1, -1 do
-    if abort then save("CANCELLED") return end
-    print("Launch in " .. i) sleep(1)
+  local ownId, tgtId, ownOff = nil, nil, { x = 0, y = 0, z = 0 }
+  if MODE == "DOCK" then
+    print("DOCK: engine off, waiting for " .. (DOCK_ID and ("ship " .. DOCK_ID) or "another ship") .. " on the radar...")
+    while true do
+      if abort then save("CANCELLED") return end
+      local ok, tr = pcall(radar.getTracks)
+      local own, ownD, cand, candD = nil, nil, nil, nil
+      for _, k in pairs(ok and type(tr) == "table" and tr or {}) do
+        if type(k) == "table" and (tostring(k.entityType):lower():find("ship", 1, true) or tostring(k.category):upper() == "SABLE") then
+          local kp, kid = v3(k.position), tostring(k.id or "")
+          local d = math.sqrt((kp.x - pos.x) ^ 2 + (kp.y - pos.y) ^ 2 + (kp.z - pos.z) ^ 2)
+          if d < C.OWN_R and (not ownD or d < ownD) then own, ownD = k, d end
+          if (not DOCK_ID or kid:sub(1, #DOCK_ID) == DOCK_ID) and d >= C.OWN_R and d <= C.WAIT_R and (not candD or d < candD) then cand, candD = k, d end
+        end
+      end
+      if own then ownId, ownOff = tostring(own.id or ""), add(v3(own.position), mul(pos, -1)) end
+      if cand then
+        tgtId = tostring(cand.id or "")
+        note(string.format("SEEN ship %s at %.0f blocks: launching", tgtId, candD))
+        if ownId then note(string.format("OWN ship on radar: id %s", ownId)) end
+        break
+      end
+      sleep(C.WAIT_DT)
+    end
+  else
+    for i = C.COUNTDOWN, 1, -1 do
+      if abort then save("CANCELLED") return end
+      print("Launch in " .. i) sleep(1)
+    end
   end
   log.writeLine("t stage thr n1 n2 n3 n4 h vy vh tilt dist speed fuel x y z gx gy")
   local t0, tl, nextLog = now(), now(), 0
@@ -438,7 +466,7 @@ local function run()
   local gI, gThr, G, Mg, rI = nil, 0, false, {}, { x = 0, z = 0 }
   local flipA, flipCmd, fwdB, dropA = nil, nil, nil, 0
   local kE, prevVh, vhNow, prevSpeed = C.DRAG_K, nil, nil, nil
-  local ownId, tgtId, tgtP, tgtV, tgtT, lostT, ownOff = nil, nil, nil, nil, 0, 0, { x = 0, y = 0, z = 0 }
+  local tgtP, tgtV, tgtT, lostT = nil, nil, 0, 0
   local Id, dockE = { x = 0, y = 0, z = 0 }, 1000
   local aG, gA = { x = 0, z = 0 }, { x = 0, y = 0 }
   local landT, hopT, lieT, stuckT, gSatT = 0, 0, 0, 0, 0

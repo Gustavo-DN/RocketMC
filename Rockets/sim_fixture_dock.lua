@@ -36,6 +36,9 @@ local radar = {
       if math.sqrt(dx * dx + dz * dz) < 1.5 and dy > 2 and dy < 6 then S.attached = true end
     end
     local q = math.floor(T * 20) / 20
+    if T < tonumber(os.getenv("APPEAR") or 0) then
+      return { { position = { x = S.pos.x, y = S.pos.y, z = S.pos.z }, velocity = { x = 0, y = 0, z = 0 }, category = "SABLE", id = "own-uuid", entityType = "Sable:ship" } }
+    end
     return { { position = { x = S.pos.x, y = S.pos.y, z = S.pos.z }, velocity = { x = 0, y = 0, z = 0 }, category = "SABLE", id = "own-uuid", entityType = "Sable:ship" },
              { position = tp, velocity = { x = DVX / 20, y = DVY / 20, z = DVZ / 20 }, category = "SABLE", id = "xan-uuid", entityType = "Sable:ship" },
              { position = { x = 30, y = S.y0, z = -20 }, velocity = { x = 0, y = 0, z = 0 }, category = "ANIMAL", id = "sheep", entityType = "entity.minecraft.sheep" } }
