@@ -118,7 +118,6 @@ local C = {
   RELIGHT_H = 4,
   COAST_MAX = 3,
   COAST_NEED = 0.7,
-  BURN_V = 60,
   BURN_RAMP = 0.3,
   BURN_OK = 30,
   G_ID = 0.27,
@@ -608,7 +607,7 @@ local function run()
         end
       else
         if math.deg(math.acos(clamp(dot(nose, aim), -1, 1))) < C.BURN_OK then W = mul(aim, tacc) else W = { x = 0, y = C.GRAV + 10, z = 0 } end
-        if pos.y >= cruiseY - C.LOW_ALT or vh >= C.BURN_V then
+        if pos.y >= cruiseY - C.LOW_ALT then
           stage, st = "CRUISE", 0
           note(string.format("CRUISE: %.0f blocks to go, %.0f m/s, height +%.0f (t %.1f)", dh, speed, h, T))
           save("CRUISE")
@@ -636,7 +635,6 @@ local function run()
       local side = { x = -dir.z, y = 0, z = dir.x }
       local hd = add(dir, mul(side, clamp(-C.KSIDE * dot(vel, side) / math.max(vh, 10), -0.5, 0.5)))
       local room = math.sqrt(math.max(tacc * tacc - aY * aY, 0))
-      if altE < -C.LOW_ALT then room = 0 end
       room = math.min(room, math.max(0, 0.5 * (C.V_CRUISE - vh) + C.DRAG_K * vh))
       W = add(mul(unit(hd), room), { x = 0, y = aY, z = 0 })
       if MODE == "SPLASH" then
@@ -782,7 +780,7 @@ local function run()
       if flipCmd then liftP = clamp(liftP, 0, C.FLIP_THR) end
       if stage == "BURN" then liftP = liftP * math.min(1, st / C.BURN_RAMP) end
       if stage == "DIVE" and dot(W, W) < 0.01 then liftP = 0 end
-      if stage ~= "DIVE" and nose.y > 0.05 then liftP = math.min(liftP, (W.y + C.VY_MARGIN) / (tacc * nose.y)) end
+      if stage ~= "DIVE" and stage ~= "CRUISE" and stage ~= "BURN" and nose.y > 0.05 then liftP = math.min(liftP, (W.y + C.VY_MARGIN) / (tacc * nose.y)) end
       P.thr = clamp(liftP, 0, 1)
     end
     local idQuiet = stage == "BOOST" and not waitTurn and not gI
