@@ -47,6 +47,17 @@ local function latchCheck()
     if os.getenv("HOLD") then HELD = true else S.attached = true end
     io.stderr:write(string.format("ATTACHED T=%.2f\n", T))
   end
+  local HULL = tonumber(os.getenv("HULL") or 0)
+  if HULL > 0 and not S.attached then
+    local dc = { x = S.pos.x - tp.x, y = S.pos.y - tp.y, z = S.pos.z - tp.z }
+    local dm = math.sqrt(dc.x * dc.x + dc.y * dc.y + dc.z * dc.z)
+    if dm < HULL then
+      if not HIT then io.stderr:write(string.format("HULL HIT T=%.2f\n", T)) end
+      HIT = true
+      S.vel = { x = DVX, y = DVY, z = DVZ }
+      if LATCH then S.attached = true io.stderr:write(string.format("ATTACHED (hull) T=%.2f\n", T)) end
+    end
+  end
   if HELD then
     local vx, vy, vz = DVX, DVY, DVZ
     S.pos = { x = tp.x, y = tp.y - 2, z = tp.z }

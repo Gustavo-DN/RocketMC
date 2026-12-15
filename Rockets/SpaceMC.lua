@@ -56,6 +56,9 @@ local C = {
   DOCK_RE_V = 8,
   LATCH_ON_R = 3,
   LATCH_LEAD = 0.12,
+  LATCH_HIT_R = 15,
+  LATCH_HOLD = 3,
+  TOUCH_V = 1,
   LINK_FILE = "net.dock.json",
   LINK_AGE = 2,
   DOCK_MASS = 0.15,
@@ -524,7 +527,7 @@ local function run()
   local flipA, flipCmd, fwdB, dropA = nil, nil, nil, 0
   local kE, prevVh, vhNow, prevSpeed = C.DRAG_K, nil, nil, nil
   local tgtP, tgtV, tgtT, lostT = nil, nil, 0, 0
-  local dockE, radarHas, lastSrc, reAtt = 1000, false, nil, false
+  local dockE, radarHas, lastSrc, reAtt, latchHold, lastEm = 1000, false, nil, false, 0, 1000
   local aG, gA = { x = 0, z = 0 }, { x = 0, y = 0 }
   local landT, hopT, lieT, stuckT, gSatT = 0, 0, 0, 0, 0
   local cmd = nose
@@ -560,7 +563,7 @@ local function run()
       return
     end
     local low = math.abs(h) < C.GROUND_H or math.abs(pos.y - TGT.y) < C.GROUND_H
-    if low and stage ~= "BOOST" and stage ~= "COAST" and stage ~= "BURN" and stage ~= "SKIM" and speed < 1 and tilt > C.CUT_TILT then lieT = lieT + dt else lieT = 0 end
+    if low and stage ~= "BOOST" and stage ~= "COAST" and stage ~= "BURN" and stage ~= "SKIM" and not (stage == "CHASE" and lastEm < C.LATCH_HIT_R) and speed < 1 and tilt > C.CUT_TILT then lieT = lieT + dt else lieT = 0 end
     if low and (stage == "TRANSFER" or stage == "SINK") and speed < 0.3 and P.thr > C.STUCK_K * C.GRAV / tacc then stuckT = stuckT + dt else stuckT = 0 end
     if lieT > C.LIE_T or stuckT > C.STUCK_T then
       allOff()
@@ -790,6 +793,13 @@ local function run()
         local tca = rv2 > 1e-6 and clamp(dot(e, rv) / rv2, 0, C.LATCH_LEAD) or 0
         local cpa = add(e, mul(rv, -tca))
         local near = math.sqrt(dot(cpa, cpa)) < C.LATCH_ON_R
+        lastEm = em
+        if em < C.LATCH_HIT_R and preSpeed and preSpeed - speed > C.IMPACT_DV then
+          latchHold = C.LATCH_HOLD
+          note(string.format("IMPACT near the target (%.0f -> %.0f m/s, %.1f blocks from the latch point): dock ON (t %.1f)", preSpeed, speed, em, T))
+        end
+        if em < C.LATCH_HIT_R and rvm < C.TOUCH_V then latchHold = math.max(latchHold, 0.5) end
+        if latchHold > 0 then near, latchHold = true, latchHold - dt end
         if near and not P.latch then note(string.format("LATCH ON: %.1f blocks from the latch point now, %.1f at closest, closing %.0f m/s (t %.1f)", em, math.sqrt(dot(cpa, cpa)), math.sqrt(dot(rv, rv)), T)) end
         P.latch = near
       else
