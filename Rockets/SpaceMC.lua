@@ -65,6 +65,7 @@ local C = {
   FINAL_T = 1.5,
   FINAL_MIN_H = 25,
   PULL_A = 0.6,
+  PULL_TFLIP = 1.2,
   SHIP_R = 2.5,
   RADAR_HOLD = 1.5,
   MISS_R = 10,
@@ -835,7 +836,7 @@ local function run()
         local ta = math.min(tgo, C.APN_T)
         local aTp = add(aT, mul(L, -dot(aT, L)))
         Qc = add(Qc, mul(aTp, C.APN_K * C.DOCK_N * 0.5 * ta * ta / math.max(tgo * tgo, 0.01)))
-        local stopH = vel.y < 0 and (vel.y * vel.y) / (2 * C.PULL_A * math.max(tacc - C.GRAV, 1)) + C.DOCK_FLOOR or C.DOCK_FLOOR
+        local stopH = vel.y < 0 and (vel.y * vel.y) / (2 * C.PULL_A * math.max(tacc - C.GRAV, 1)) + C.DOCK_FLOOR + (-vel.y) * C.PULL_TFLIP * (1 - nose.y) / 2 or C.DOCK_FLOOR
         if h < stopH and vel.y < 0 then
           if not pullNoted then note(string.format("PULL UP: falling %.0f m/s at +%.0f (t %.1f)", -vel.y, h, T)) pullNoted = true end
           Qc = { x = Qc.x * 0.3, y = math.max(Qc.y, 0) - C.K_RUN * vel.y + (tacc - C.GRAV), z = Qc.z * 0.3 }
