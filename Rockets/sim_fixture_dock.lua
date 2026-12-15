@@ -34,7 +34,9 @@ local prevR
 MINR = 1e9
 local function latchCheck()
   local tp = tpos()
-  local r = { x = tp.x - S.pos.x, y = tp.y - S.pos.y - 2, z = tp.z - S.pos.z }
+  local n = SIMNOSE()
+  local tipP = { x = S.pos.x + 3 * n.x, y = S.pos.y + 3 * n.y, z = S.pos.z + 3 * n.z }
+  local r = { x = tp.x - tipP.x, y = tp.y - 2 - tipP.y, z = tp.z - tipP.z }
   local a = prevR or r
   prevR = r
   local d = { x = r.x - a.x, y = r.y - a.y, z = r.z - a.z }
@@ -42,26 +44,25 @@ local function latchCheck()
   local f = dd > 1e-9 and math.max(0, math.min(1, -(a.x * d.x + a.y * d.y + a.z * d.z) / dd)) or 0
   local c = { x = a.x + d.x * f, y = a.y + d.y * f, z = a.z + d.z * f }
   local m = math.sqrt(c.x * c.x + c.y * c.y + c.z * c.z)
-  if m < MINR then MINR = m MINC = string.format("%.2f %.2f %.2f T=%.2f v=%.0f %.0f %.0f", c.x, c.y, c.z, T, S.vel.x, S.vel.y, S.vel.z) end
-  if not S.attached and not HELD and LATCH and math.sqrt(c.x * c.x + c.z * c.z) < 1.5 and math.abs(c.y) < 1 then
-    if os.getenv("HOLD") then HELD = true else S.attached = true end
-    io.stderr:write(string.format("ATTACHED T=%.2f\n", T))
-  end
-  local HULL = tonumber(os.getenv("HULL") or 0)
-  if HULL > 0 and not S.attached then
-    local dc = { x = S.pos.x - tp.x, y = S.pos.y - tp.y, z = S.pos.z - tp.z }
-    local dm = math.sqrt(dc.x * dc.x + dc.y * dc.y + dc.z * dc.z)
-    if dm < HULL then
-      if not HIT then io.stderr:write(string.format("HULL HIT T=%.2f\n", T)) end
-      HIT = true
-      S.vel = { x = DVX, y = DVY, z = DVZ }
-      if LATCH then S.attached = true io.stderr:write(string.format("ATTACHED (hull) T=%.2f\n", T)) end
+  if m < MINR then MINR = m MINC = string.format("%.2f %.2f %.2f T=%.2f", c.x, c.y, c.z, T) end
+  if not S.attached and LATCH and m < 1.5 then S.attached = true io.stderr:write(string.format("ATTACHED T=%.2f\n", T)) end
+  local HR = tonumber(os.getenv("HULLR") or 0)
+  if HR > 0 and not S.attached then
+    local hit = false
+    for k = 0, 3 do
+      local q = { x = S.pos.x + k * n.x, y = S.pos.y + k * n.y, z = S.pos.z + k * n.z }
+      local hz = math.sqrt((q.x - tp.x) ^ 2 + (q.z - tp.z) ^ 2)
+      if hz < HR and q.y > tp.y - 2 and q.y < tp.y + 3 then hit = true end
     end
-  end
-  if HELD then
-    local vx, vy, vz = DVX, DVY, DVZ
-    S.pos = { x = tp.x, y = tp.y - 2, z = tp.z }
-    S.vel = { x = vx, y = vy, z = vz }
+    if hit then
+      if not HIT then io.stderr:write(string.format("HULL HIT T=%.2f\n", T)) HITS = (HITS or 0) + 1 end
+      HIT = true
+      local rl = { x = S.vel.x - DVX, y = S.vel.y - DVY, z = S.vel.z - DVZ }
+      if rl.x * (tp.x - S.pos.x) + rl.y * (tp.y - S.pos.y) + rl.z * (tp.z - S.pos.z) > 0 then S.vel = { x = DVX, y = DVY, z = DVZ } end
+      if LATCH and m < 3 then S.attached = true io.stderr:write(string.format("ATTACHED (hull) T=%.2f\n", T)) end
+    else
+      HIT = false
+    end
   end
 end
 local realExists, realOpen = fs.exists, fs.open
@@ -99,4 +100,4 @@ local m = os.getenv("SMODE")
 if m == "HOP" then assert(loadfile("/home/user/RocketMC/Rockets/SpaceMC.lua"))("HOP")
 elseif m == "DOCK" then assert(loadfile("/home/user/RocketMC/Rockets/SpaceMC.lua"))("DOCK", os.getenv("DID"))
 else assert(loadfile("/home/user/RocketMC/Rockets/SpaceMC.lua"))(tonumber(os.getenv("TX")), tonumber(os.getenv("TY") or 0), tonumber(os.getenv("TZ")), m, os.getenv("COLD") and "COLD" or nil) end
-io.stderr:write("RELEASED=" .. tostring(RELEASED) .. string.format(" MINR=%.2f %s ATT=%s\n", MINR, tostring(MINC), tostring(S.attached)))
+io.stderr:write("RELEASED=" .. tostring(RELEASED) .. string.format(" MINR=%.2f %s HITS=%s ATT=%s\n", MINR, tostring(MINC), tostring(HITS), tostring(S.attached)))

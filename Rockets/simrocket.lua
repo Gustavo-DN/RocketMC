@@ -49,6 +49,7 @@ local function qrot(q, v)
   local p = qmul(qmul(q, { w = 0, x = v.x, y = v.y, z = v.z }), { w = q.w, x = -q.x, y = -q.y, z = -q.z })
   return { x = p.x, y = p.y, z = p.z }
 end
+function SIMNOSE() return qrot(S.q, FWD) end
 local h0 = math.rad(tonumber(os.getenv("HEAD") or 20))
 local shuttle = MODE == "SHUTTLE"
 S = { pos = { x = 0, y = shuttle and SY or GROUND, z = 0 }, vel = PLANE and { x = SV * math.sin(h0), y = tonumber(os.getenv("SVY") or 0), z = SV * math.cos(h0) } or { x = 0, y = shuttle and SV or 0, z = 0 }, om = { x = 0, y = 0, z = 0 },
