@@ -1,0 +1,60 @@
+SHIP CHECK
+Read-only snapshot; no actuator or fluid commands.
+Computer ID 2
+
+PERIPHERALS
+left (create:fluid_tank, fluid_storage)
+  methods: pullFluid, pushFluid, tanks
+right (liquid_vector_thruster)
+  methods: getMaxThrustPN, getObstructionEfficiency, getPower, getTargetVectorX, getTargetVectorY, getThrust, getVectorX, getVectorY, isVectorCoreEnabled, pullFluid, pushFluid, setPower, setPowerNormalized, setThrust, setThrustNormalized, setThrustPN, setVector, setVectorCoreEnabled, setVectorX, setVectorY, tanks, toggleVectorCore
+Screenshot expectation: right liquid_vector_thruster; left create:fluid_tank / fluid_storage.
+
+SHIP API
+isOnShip = true
+ship.getState() = {pitch=-2.2832463620894812e-06,heading=353.86928247421861,inertiaTensor={{3.3913388137604228,0.010633270063332964,6.4824790021577455e-09,},{0.010633270063332964,23.479901383393354,-4.8292428164144557e-09,},{6.4824790021577455e-09,-4.8292428164144557e-09,23.493636017963198,},},id="b60e40bc-adaf-4f47-8b27-426463b37071",velocity={y=-3.5037748602917418e-05,x=-5.1231530960649252e-05,z=-8.2022241258528084e-05,},angularVelocity={y=-4.803788035273596e-10,x=-0.0019460457089065975,z=0.0012153157277552348,},computerPosition={y=-58.500001584074383,x=1296.2612078921509,z=2436.0055214642589,},mass=8.265625,roll=90.000053324796525,position={y=-57.585067749023438,x=1296.2762451171875,z=2436.00390625,},orientation={y=-0.0378125630167069,x=0.037812626346639448,w=-0.70609471371160359,z=0.70609536936267,},gravity={y=-11,x=0,z=0,},airVelocity={y=-3.5037748602917418e-05,x=-5.1231530960649252e-05,z=-8.2022241258528084e-05,},computerAxes={forward={y=3.9850166652644077e-08,x=0.10679714244957331,z=0.99428083073375406,},right={y=0.99999999999956612,x=9.2111459587540544e-07,z=-1.3901763876167375e-07,},up={y=-9.3069327217198982e-07,x=0.99428083073332818,z=-0.10679714244949026,},},}
+State velocity, angularVelocity and computerAxes are world-frame; angular velocity is degrees/s.
+Quaternion maps ship-local vectors into world axes.
+Center of mass (world) (+1296.2762, -57.5851, +2436.0039)
+Computer position (world) (+1296.2612, -58.5000, +2436.0055)
+orientation = {y=-0.0378125630167069,x=0.037812626346639448,w=-0.70609471371160359,z=0.70609536936267,}
+computerAxes (world) = {forward={y=3.9850166652644077e-08,x=0.10679714244957331,z=0.99428083073375406,},right={y=0.99999999999956612,x=9.2111459587540544e-07,z=-1.3901763876167375e-07,},up={y=-9.3069327217198982e-07,x=0.99428083073332818,z=-0.10679714244949026,},}
+
+THRUSTERS API
+thrusters.list() = {{type="liquid_vector_thruster",id="20481035,128,20487176",torque={y=-7.4505805969238281e-09,x=0,z=-0.015122873345887911,},obstruction=1,core=false,throttle=0,vector=true,position={y=-0.015122873345887911,x=2.3649338483810425,z=7.4505805969238281e-09,},maxThrust=800,direction={y=0,x=-1,z=0,},thrust=0,},{type="rcs_thruster",thrust=0,torque={y=0,x=7.4505805969238281e-09,z=2.0225661508738995,},core=false,throttle=0,vector=false,position={y=0.48487712665411209,x=-2.0225661508738995,z=7.4505805969238281e-09,},nozzle=1,maxThrust=120,direction={y=-1,x=0,z=0,},id="20481031,128,20487176#1",},{type="rcs_thruster",thrust=0,torque={y=0,x=-7.4505805969238281e-09,z=-2.0225661508738995,},core=false,throttle=0,vector=false,position={y=-0.51512287334588791,x=-2.0225661508738995,z=7.4505805969238281e-09,},nozzle=2,maxThrust=120,direction={y=1,x=0,z=0,},id="20481031,128,20487176#2",},{type="rcs_thruster",thrust=0,torque={y=-2.0225661508738995,x=0.015122873345887911,z=0,},core=false,throttle=0,vector=false,position={y=-0.015122873345887911,x=-2.0225661508738995,z=0.5000000074505806,},nozzle=3,maxThrust=120,direction={y=0,x=0,z=-1,},id="20481031,128,20487176#3",},{type="rcs_thruster",thrust=0,torque={y=2.0225661508738995,x=-0.015122873345887911,z=0,},core=false,throttle=0,vector=false,position={y=-0.015122873345887911,x=-2.0225661508738995,z=-0.4999999925494194,},nozzle=4,maxThrust=120,direction={y=0,x=0,z=1,},id="20481031,128,20487176#4",},}
+ID 20481031,128,20487176#1 type rcs_thruster nozzle 1
+  position from COM (ship-local) (-2.0226, +0.4849, +0.0000)
+  force direction (ship-local) (+0.0000, -1.0000, +0.0000)
+  torque per pN (ship-local) (+0.0000, +0.0000, +2.0226)
+  maxThrust 120 current 0 pN
+  force direction (world) (-0.9943, +0.0000, +0.1068)
+  force tilt from world +Y 90.0 degrees
+ID 20481031,128,20487176#2 type rcs_thruster nozzle 2
+  position from COM (ship-local) (-2.0226, -0.5151, +0.0000)
+  force direction (ship-local) (+0.0000, +1.0000, +0.0000)
+  torque per pN (ship-local) (-0.0000, +0.0000, -2.0226)
+  maxThrust 120 current 0 pN
+  force direction (world) (+0.9943, -0.0000, -0.1068)
+  force tilt from world +Y 90.0 degrees
+ID 20481031,128,20487176#3 type rcs_thruster nozzle 3
+  position from COM (ship-local) (-2.0226, -0.0151, +0.5000)
+  force direction (ship-local) (+0.0000, +0.0000, -1.0000)
+  torque per pN (ship-local) (+0.0151, -2.0226, +0.0000)
+  maxThrust 120 current 0 pN
+  force direction (world) (-0.1068, -0.0000, -0.9943)
+  force tilt from world +Y 90.0 degrees
+ID 20481031,128,20487176#4 type rcs_thruster nozzle 4
+  position from COM (ship-local) (-2.0226, -0.0151, -0.5000)
+  force direction (ship-local) (+0.0000, +0.0000, +1.0000)
+  torque per pN (ship-local) (-0.0151, +2.0226, +0.0000)
+  maxThrust 120 current 0 pN
+  force direction (world) (+0.1068, +0.0000, +0.9943)
+  force tilt from world +Y 90.0 degrees
+ID 20481035,128,20487176 type liquid_vector_thruster nozzle nil
+  position from COM (ship-local) (+2.3649, -0.0151, +0.0000)
+  force direction (ship-local) (-1.0000, +0.0000, +0.0000)
+  torque per pN (ship-local) (+0.0000, -0.0000, -0.0151)
+  maxThrust 800 current 0 pN
+  force direction (world) (+0.0000, +1.0000, -0.0000)
+  force tilt from world +Y 0.0 degrees
+RCS entries are individual nozzles; IDs are not peripheral names.
+This snapshot does not measure gimbal slew, steering response or actual flight thrust.
