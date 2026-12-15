@@ -24,9 +24,13 @@ peripheral.getNames = function() return { "right", "left", "back" } end
 local DX0, DY0, DZ0 = tonumber(os.getenv("DX0") or 150), tonumber(os.getenv("DY0") or 40), tonumber(os.getenv("DZ0") or 80)
 local DVX, DVY, DVZ = tonumber(os.getenv("DVX") or 0), tonumber(os.getenv("DVY") or 0), tonumber(os.getenv("DVZ") or 0)
 local WOB = tonumber(os.getenv("WOB") or 0)
-local function tpos()
-  return { x = DX0 + DVX * T + WOB * math.sin(0.7 * T), y = S.y0 + DY0 + DVY * T + 0.5 * WOB * math.sin(1.3 * T), z = DZ0 + DVZ * T + WOB * math.cos(0.5 * T) }
+local CR, CV = tonumber(os.getenv("CR") or 0), tonumber(os.getenv("CV") or 0)
+local function tposAt(t)
+  local cx, cz = 0, 0
+  if CR > 0 and CV > 0 then cx, cz = CR * math.sin(CV / CR * t), CR * (1 - math.cos(CV / CR * t)) end
+  return { x = DX0 + DVX * t + WOB * math.sin(0.7 * t) + cx, y = S.y0 + DY0 + DVY * t + 0.5 * WOB * math.sin(1.3 * t), z = DZ0 + DVZ * t + WOB * math.cos(0.5 * t) + cz }
 end
+local function tpos() return tposAt(T) end
 local LATCH = false
 local RR = tonumber(os.getenv("RR") or 256)
 local BOAT = os.getenv("BOAT") ~= nil
@@ -82,7 +86,8 @@ textutils.unserialiseJSON = function(s)
   local k = math.floor(T / 0.92)
   local function nz(i, a) return a * math.sin(k * 12.9898 + i * 78.233) end
   local BPN, BVN = tonumber(os.getenv("BPN") or 0), tonumber(os.getenv("BVN") or 0)
-  return { seq = math.floor(T * 20), t = math.floor(tb * 1000), id = "xan-uuid", p = { x = DX0 + DVX * tb + nz(1, BPN), y = S.y0 + DY0 + DVY * tb + nz(2, BPN), z = DZ0 + DVZ * tb + nz(3, BPN) }, v = { x = DVX + nz(4, BVN), y = DVY + nz(5, BVN) * 0.3, z = DVZ + nz(6, BVN) } }
+  local pa, pb = tposAt(tb), tposAt(tb - 0.92)
+  return { seq = math.floor(T * 20), t = math.floor(tb * 1000), id = "xan-uuid", p = { x = pa.x + nz(1, BPN), y = pa.y + nz(2, BPN), z = pa.z + nz(3, BPN) }, v = { x = (pa.x - pb.x) / 0.92 + nz(4, BVN), y = (pa.y - pb.y) / 0.92 + nz(5, BVN) * 0.3, z = (pa.z - pb.z) / 0.92 + nz(6, BVN) } }
 end
 local radar = {
   getTracks = function()

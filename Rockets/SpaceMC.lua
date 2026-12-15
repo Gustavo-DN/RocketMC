@@ -53,6 +53,11 @@ local C = {
   NOSE_TIP = 3,
   DOCK_N = 6,
   DOCK_KP = 1,
+  TA_TAU = 0.5,
+  TA_MAX = 20,
+  APN_T = 2,
+  APN_K = 1,
+  TGO_VMIN = 5,
   FINAL_T = 1.5,
   FINAL_MIN_H = 25,
   PULL_A = 0.6,
@@ -543,6 +548,7 @@ local function run()
   local tgtP, tgtV, tgtT, lostT = nil, nil, 0, 0
   local dockE, radarHas, lastSrc, reAtt, latchHold, lastEm = 1000, false, nil, false, 0, 1000
   local passMin, radT, pullNoted, finalRam = 1000, -100, false, false
+  local aT, tvPrev, tvT = { x = 0, y = 0, z = 0 }, nil, 0
   local aG, gA = { x = 0, z = 0 }, { x = 0, y = 0 }
   local landT, hopT, lieT, stuckT, gSatT = 0, 0, 0, 0, 0
   local cmd = nose
@@ -777,12 +783,25 @@ local function run()
         end
       end
       if src then lostT = 0 else lostT = lostT + dt end
+      if tgtV and tvPrev and (tgtV.x ~= tvPrev.x or tgtV.y ~= tvPrev.y or tgtV.z ~= tvPrev.z) then
+        local dtv = T - tvT
+        if dtv > 0.05 then
+          local f = math.min(1, dtv / C.TA_TAU)
+          aT = add(aT, mul(add(mul(add(tgtV, mul(tvPrev, -1)), 1 / dtv), mul(aT, -1)), f))
+          local am = math.sqrt(dot(aT, aT))
+          if am > C.TA_MAX then aT = mul(aT, C.TA_MAX / am) end
+          tvPrev, tvT = tgtV, T
+        end
+      elseif tgtV and not tvPrev then
+        tvPrev, tvT = tgtV, T
+      end
       if src ~= lastSrc then
         note(string.format("GUIDANCE: %s (t %.1f)", src or "none", T))
         lastSrc = src
       end
       if tgtP and lostT < C.LOST_WAIT then
-        local pp = add(tgtP, mul(tgtV, T - tgtT))
+        local age = math.min(T - tgtT, C.APN_T)
+        local pp = add(add(tgtP, mul(tgtV, T - tgtT)), mul(aT, 0.5 * age * age))
         local tip = add(me, mul(nose, C.NOSE_TIP))
         local eT = add(pp, mul(tip, -1))
         local emT = math.sqrt(dot(eT, eT))
@@ -796,6 +815,10 @@ local function run()
         finalRam = vc > 1 and em / vc < C.FINAL_T and h > C.FINAL_MIN_H
         local vp = add(rv, mul(L, -vc))
         local Qc = mul(vp, -math.max(C.DOCK_KP, C.DOCK_N * math.max(vc, 1) / math.max(em, 1)))
+        local tgo = em / math.max(vc, C.TGO_VMIN)
+        local ta = math.min(tgo, C.APN_T)
+        local aTp = add(aT, mul(L, -dot(aT, L)))
+        Qc = add(Qc, mul(aTp, C.APN_K * C.DOCK_N * 0.5 * ta * ta / math.max(tgo * tgo, 0.01)))
         local stopH = vel.y < 0 and (vel.y * vel.y) / (2 * C.PULL_A * math.max(tacc - C.GRAV, 1)) + C.DOCK_FLOOR or C.DOCK_FLOOR
         if h < stopH and vel.y < 0 then
           if not pullNoted then note(string.format("PULL UP: falling %.0f m/s at +%.0f (t %.1f)", -vel.y, h, T)) pullNoted = true end
