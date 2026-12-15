@@ -1,0 +1,58 @@
+RADAR left (create_radar:radar_bearing), range 1313, at ?
+27 track(s):
+  id=6dd58032-9bb6-4635-9a31-7d5c4ae2e397 category="CONTRAPTION" type=entity.create.stationary_contraption pos 1993.0 -59.0 3990.0 vel 0.00 0.00 0.00 scanned 351266
+  id=6673a269-812f-453b-900b-be15d33cdfeb category="ANIMAL" type=entity.minecraft.pig pos 1987.2 -60.0 3647.8 vel 0.00 -0.08 0.00 scanned 351256
+  id=03fa79d1-f396-4392-a246-3fc98b860867 category="ANIMAL" type=entity.minecraft.pig pos 1944.8 -60.0 3655.3 vel 0.00 -0.08 0.00 scanned 351256
+  id=6e9e50ab-9c13-4dcd-b655-f18ce28d8166 category="ANIMAL" type=entity.minecraft.sheep pos 1978.8 -60.0 4122.2 vel 0.00 -0.08 0.00 scanned 351266
+  id=ddc773e0-e449-4b97-8199-90548cb15371 category="MOB" type=entity.minecraft.villager pos 1941.8 -60.0 3892.7 vel 0.00 -0.08 0.00 scanned 351256
+  id=8bd3e73a-05aa-4123-be67-41fc6d87b862 category="MOB" type=entity.minecraft.villager pos 1933.3 -60.0 3892.6 vel 0.00 -0.08 0.00 scanned 351256
+  id=56324294-a60f-475d-b471-8b37922118c4 category="ANIMAL" type=entity.minecraft.sheep pos 1978.8 -60.0 4110.7 vel 0.00 -0.08 0.00 scanned 351266
+  id=ee8ab677-b27d-4a92-b436-ca6e66aece20 category="MOB" type=entity.minecraft.iron_golem pos 1956.6 -60.0 3963.4 vel 0.00 -0.08 0.00 scanned 351261
+  id=e319539b-644e-4f30-9b56-a2bafe97b0be category="ANIMAL" type=entity.minecraft.horse pos 1994.5 -60.0 3690.3 vel 0.00 -0.08 0.00 scanned 351256
+  id=2e4d34d4-b769-4786-b3e9-c7e0ee66baa3 category="PLAYER" type=entity.minecraft.player pos 1990.5 -60.0 3991.4 vel 0.00 -0.08 0.00 scanned 351266
+  id=c781be1f-af96-4ea3-8d54-05d2ebad1686 category="ANIMAL" type=entity.minecraft.pig pos 1886.8 -60.0 3705.3 vel 0.00 -0.08 0.00 scanned 351256
+  id=9f1ca9cb-4f7a-48d3-9966-fa3f4d1104a0 category="ANIMAL" type=entity.minecraft.sheep pos 1949.2 -60.0 4116.5 vel 0.00 -0.08 0.00 scanned 351266
+  id=6d617c24-9ad2-4d8f-9272-b425fbe67b07 category="ANIMAL" type=entity.minecraft.cat pos 1763.3 -60.0 3884.2 vel 0.00 -0.08 0.00 scanned 351261
+  id=785ea19c-1b14-4cd5-967e-c18a2b5aaace category="ANIMAL" type=entity.minecraft.horse pos 1984.8 -60.0 3696.0 vel 0.00 -0.08 0.00 scanned 351256
+  id=27ffa9b8-e056-42f9-97d2-a9a7c59dc2b7 category="ANIMAL" type=entity.minecraft.horse pos 1999.6 -60.0 3704.4 vel 0.00 -0.08 0.00 scanned 351256
+  id=27687fad-4244-4d10-b655-d50486e97a23 category="ANIMAL" type=entity.minecraft.cat pos 1951.8 -60.0 3795.7 vel 0.00 -0.08 0.00 scanned 351256
+  id=d37fe4aa-0e5a-45c6-aec2-5e0de7bcfef8 category="MOB" type=entity.minecraft.villager pos 1991.3 -60.0 3929.5 vel 0.00 -0.08 0.00 scanned 351256
+  id=18757249-21c7-4a74-a86b-e7efb361ae7c category="ANIMAL" type=entity.minecraft.horse pos 1998.6 -60.0 3692.4 vel 0.00 -0.08 0.00 scanned 351256
+  id=01d0e5ef-4af4-4299-97a5-16677c2ed26b category="MOB" type=entity.minecraft.villager pos 1971.5 -58.0 3935.3 vel 0.00 -0.08 0.00 scanned 351256
+  id=424e21dc-1b28-4a73-af15-389f3c62b536 category="ANIMAL" type=entity.minecraft.sheep pos 1979.3 -60.0 4113.2 vel 0.00 -0.08 0.00 scanned 351266
+  id=8dd1639e-2d48-434b-9513-2ed6312934b7 category="MOB" type=entity.minecraft.villager pos 1940.7 -60.0 3891.5 vel 0.00 -0.08 0.00 scanned 351256
+  id=54ef9d7a-c9b0-4c5d-9a43-f4855925f480 category="ANIMAL" type=entity.minecraft.cow pos 1972.8 -60.0 3702.5 vel 0.00 -0.08 0.00 scanned 351256
+  id=9d8888ab-ebcc-4722-8856-d5e413088d22 category="MOB" type=entity.minecraft.villager pos 1986.3 -60.0 3879.6 vel -0.04 -0.08 -0.06 scanned 351256
+  id=00f80e22-0210-46d5-8c3a-1f776514812e category="SABLE" type=Sable:ship pos 1998.3 -61.9 3977.9 vel 0.00 0.00 0.00 scanned 351251
+  id=ac6cb73f-c117-45e6-a0b3-6d3b8bdf59a4 category="ANIMAL" type=entity.minecraft.pig pos 1970.0 -60.0 3663.9 vel -0.06 -0.08 -0.05 scanned 351256
+  id=a1338408-04ed-41ce-becb-402b77d0272f category="MOB" type=entity.minecraft.villager pos 1933.6 -60.0 3891.1 vel 0.00 -0.08 0.00 scanned 351256
+  id=c2a95fe9-b6b4-41c8-b346-3ad41bb33a93 category="ANIMAL" type=entity.minecraft.pig pos 1994.3 -60.0 3652.8 vel 0.00 -0.08 0.00 scanned 351256
+Recording 30 s...
+TRACK SUMMARY (reads, position updates, mean/max time between updates, prediction error, velocity vs position-derived):
+  MOB (01d0e5ef-4af4-4299-97a5-16677c2ed26b): 301 reads, 32 updates, every 0.92 s (max 1.80), pred err 0.07 blocks, vel diff 0.08 m/s
+  ANIMAL (785ea19c-1b14-4cd5-967e-c18a2b5aaace): 301 reads, 32 updates, every 0.92 s (max 1.80), pred err 0.07 blocks, vel diff 0.08 m/s
+  MOB (8dd1639e-2d48-434b-9513-2ed6312934b7): 301 reads, 32 updates, every 0.92 s (max 1.80), pred err 0.07 blocks, vel diff 0.08 m/s
+  MOB (ee8ab677-b27d-4a92-b436-ca6e66aece20): 301 reads, 32 updates, every 0.92 s (max 1.81), pred err 0.13 blocks, vel diff 0.16 m/s
+  ANIMAL (03fa79d1-f396-4392-a246-3fc98b860867): 301 reads, 32 updates, every 0.92 s (max 1.80), pred err 0.07 blocks, vel diff 0.08 m/s
+  MOB (a1338408-04ed-41ce-becb-402b77d0272f): 301 reads, 32 updates, every 0.92 s (max 1.80), pred err 0.07 blocks, vel diff 0.08 m/s
+  ANIMAL (27ffa9b8-e056-42f9-97d2-a9a7c59dc2b7): 301 reads, 32 updates, every 0.92 s (max 1.80), pred err 0.07 blocks, vel diff 0.08 m/s
+  MOB (8bd3e73a-05aa-4123-be67-41fc6d87b862): 301 reads, 32 updates, every 0.92 s (max 1.80), pred err 0.07 blocks, vel diff 0.08 m/s
+  ANIMAL (c781be1f-af96-4ea3-8d54-05d2ebad1686): 301 reads, 32 updates, every 0.92 s (max 1.80), pred err 0.07 blocks, vel diff 0.08 m/s
+  SABLE (00f80e22-0210-46d5-8c3a-1f776514812e): 301 reads, 32 updates, every 0.91 s (max 1.80), pred err 0.00 blocks, vel diff 0.00 m/s
+  ANIMAL (6e9e50ab-9c13-4dcd-b655-f18ce28d8166): 301 reads, 32 updates, every 0.93 s (max 1.81), pred err 0.07 blocks, vel diff 0.08 m/s
+  ANIMAL (6d617c24-9ad2-4d8f-9272-b425fbe67b07): 301 reads, 32 updates, every 0.92 s (max 1.80), pred err 0.18 blocks, vel diff 0.19 m/s
+  ANIMAL (ac6cb73f-c117-45e6-a0b3-6d3b8bdf59a4): 301 reads, 32 updates, every 0.92 s (max 1.80), pred err 0.10 blocks, vel diff 0.11 m/s
+  PLAYER (2e4d34d4-b769-4786-b3e9-c7e0ee66baa3): 301 reads, 27 updates, every 1.05 s (max 1.81), pred err 0.86 blocks, vel diff 0.62 m/s
+  ANIMAL (54ef9d7a-c9b0-4c5d-9a43-f4855925f480): 301 reads, 32 updates, every 0.92 s (max 1.80), pred err 0.07 blocks, vel diff 0.08 m/s
+  MOB (9d8888ab-ebcc-4722-8856-d5e413088d22): 301 reads, 28 updates, every 1.05 s (max 2.90), pred err 1.77 blocks, vel diff 1.73 m/s
+  ANIMAL (424e21dc-1b28-4a73-af15-389f3c62b536): 301 reads, 32 updates, every 0.93 s (max 1.81), pred err 0.07 blocks, vel diff 0.08 m/s
+  CONTRAPTION (6dd58032-9bb6-4635-9a31-7d5c4ae2e397): 301 reads, 120 updates, every 0.25 s (max 0.31), pred err 0.00 blocks, vel diff 0.00 m/s
+  ANIMAL (18757249-21c7-4a74-a86b-e7efb361ae7c): 301 reads, 32 updates, every 0.92 s (max 1.80), pred err 0.07 blocks, vel diff 0.08 m/s
+  ANIMAL (9f1ca9cb-4f7a-48d3-9966-fa3f4d1104a0): 301 reads, 32 updates, every 0.93 s (max 1.81), pred err 0.07 blocks, vel diff 0.08 m/s
+  ANIMAL (e319539b-644e-4f30-9b56-a2bafe97b0be): 301 reads, 32 updates, every 0.92 s (max 1.80), pred err 0.07 blocks, vel diff 0.08 m/s
+  MOB (ddc773e0-e449-4b97-8199-90548cb15371): 301 reads, 32 updates, every 0.92 s (max 1.80), pred err 0.07 blocks, vel diff 0.08 m/s
+  ANIMAL (56324294-a60f-475d-b471-8b37922118c4): 301 reads, 32 updates, every 0.93 s (max 1.81), pred err 0.07 blocks, vel diff 0.08 m/s
+  MOB (d37fe4aa-0e5a-45c6-aec2-5e0de7bcfef8): 301 reads, 27 updates, every 1.09 s (max 1.80), pred err 1.33 blocks, vel diff 1.18 m/s
+  ANIMAL (27687fad-4244-4d10-b655-d50486e97a23): 278 reads, 19 updates, every 1.55 s (max 7.50), pred err 1.25 blocks, vel diff 0.74 m/s
+  ANIMAL (c2a95fe9-b6b4-41c8-b346-3ad41bb33a93): 301 reads, 32 updates, every 0.92 s (max 1.80), pred err 0.07 blocks, vel diff 0.08 m/s
+  ANIMAL (6673a269-812f-453b-900b-be15d33cdfeb): 301 reads, 32 updates, every 0.92 s (max 1.80), pred err 0.07 blocks, vel diff 0.08 m/s
