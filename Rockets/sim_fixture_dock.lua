@@ -43,7 +43,15 @@ local function latchCheck()
   local c = { x = a.x + d.x * f, y = a.y + d.y * f, z = a.z + d.z * f }
   local m = math.sqrt(c.x * c.x + c.y * c.y + c.z * c.z)
   if m < MINR then MINR = m MINC = string.format("%.2f %.2f %.2f T=%.2f v=%.0f %.0f %.0f", c.x, c.y, c.z, T, S.vel.x, S.vel.y, S.vel.z) end
-  if not S.attached and LATCH and math.sqrt(c.x * c.x + c.z * c.z) < 1.5 and math.abs(c.y) < 1 then S.attached = true io.stderr:write(string.format("ATTACHED T=%.2f\n", T)) end
+  if not S.attached and not HELD and LATCH and math.sqrt(c.x * c.x + c.z * c.z) < 1.5 and math.abs(c.y) < 1 then
+    if os.getenv("HOLD") then HELD = true else S.attached = true end
+    io.stderr:write(string.format("ATTACHED T=%.2f\n", T))
+  end
+  if HELD then
+    local vx, vy, vz = DVX, DVY, DVZ
+    S.pos = { x = tp.x, y = tp.y - 2, z = tp.z }
+    S.vel = { x = vx, y = vy, z = vz }
+  end
 end
 local realExists, realOpen = fs.exists, fs.open
 fs.exists = function(n) if n == "net.dock.json" then return BOAT and T >= tonumber(os.getenv("APPEAR") or 0) end return realExists(n) end

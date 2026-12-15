@@ -782,6 +782,7 @@ local function run()
           if not reAtt then note(string.format("MISSED by ~%.1f: braking to turn around, %.0f blocks, %.0f m/s (t %.1f)", dockE, em, rvm, T)) end
           reAtt = true
           W = add(mul(rv, -0.9 * tacc / rvm), { x = 0, y = C.GRAV, z = 0 })
+          if h < 2 * C.DOCK_FLOOR and vel.y < 0 then W.y = math.max(W.y, C.GRAV - C.K_RUN * vel.y) end
         else
           reAtt = false
         end
