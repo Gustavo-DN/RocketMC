@@ -123,7 +123,9 @@ local C = {
   CUT_TILT = 60,
   CUT_SPIN = 4,
   FUEL_DT = 1,
-  FUEL_LOW = 1000,
+  REFUEL_SAME = 4,
+  REFUEL_MAX = 30,
+  REFUEL_DT = 0.25,
   ENGINE_FUEL = 1000,
   MAX_DIST = 30000,
   LOG = "spacemc.log",
@@ -434,6 +436,27 @@ local function run()
   log = fs.open(C.LOG, "w")
   note(string.format("START %s to %.0f %.0f %.0f: %.0f blocks. Nose = body %s, inertia %.2f %.2f %.2f, mass %.2f", MODE, TGT.x, TGT.y, TGT.z, dist0, axisName, diag[1], diag[2], diag[3], mass or 0))
   note(string.format("engine %s, steering RCS %s (%d nozzles), tank %s, gravity %.2f", engName, steer.name, steerN, tostring(tankName), C.GRAV))
+  if tankName and eng.pullFluid then
+    local function engLevel()
+      local ok, c = pcall(eng.tanks)
+      if not ok or type(c) ~= "table" then return nil end
+      local a = 0
+      for _, f in pairs(c) do a = a + (type(f) == "table" and (f.amount or 0) or 0) end
+      return a
+    end
+    local lv0, lv, same, t0 = engLevel(), engLevel(), 0, now()
+    print("REFUEL: filling the engine from " .. tankName .. "...")
+    while same < C.REFUEL_SAME and now() - t0 < C.REFUEL_MAX do
+      local okP, moved = pcall(eng.pullFluid, tankName)
+      local nl = engLevel()
+      if (okP and type(moved) == "number" and moved > 0) or (nl and lv and nl > lv) then same = 0 else same = same + 1 end
+      lv = nl
+      if lv then term.setCursorPos(1, select(2, term.getCursorPos())) term.clearLine() term.write(string.format("REFUEL: engine %d mB", lv)) end
+      sleep(C.REFUEL_DT)
+    end
+    print("")
+    note(string.format("REFUEL: engine %s -> %s mB in %.1f s (you can remove the refuel tank now)", tostring(lv0 or "?"), tostring(lv or "?"), now() - t0))
+  end
   print("Backspace: abort and land.")
   local ownId, tgtId, ownOff = nil, nil, { x = 0, y = 0, z = 0 }
   if MODE == "DOCK" then
