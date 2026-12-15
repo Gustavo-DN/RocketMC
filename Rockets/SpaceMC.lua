@@ -437,11 +437,20 @@ local function run()
   print("Backspace: abort and land.")
   local ownId, tgtId, ownOff = nil, nil, { x = 0, y = 0, z = 0 }
   if MODE == "DOCK" then
+    local warnedSelf = false
+    local function dist3(a, b) return math.sqrt((a.x - b.x) ^ 2 + (a.y - b.y) ^ 2 + (a.z - b.z) ^ 2) end
     print("DOCK: engine off, waiting for the boat link (" .. C.LINK_FILE .. ") or " .. (DOCK_ID and ("ship " .. DOCK_ID) or "another ship") .. " on the radar...")
     while true do
       if abort then save("CANCELLED") return end
+      local okP, pp0 = pcall(sublevel.getLogicalPose)
+      if okP and type(pp0) == "table" and pp0.position then pos = v3(pp0.position) end
       local lm, la = readLink()
-      if lm and la < C.LINK_AGE and (not DOCK_ID or tostring(lm.id):sub(1, #DOCK_ID) == DOCK_ID) then
+      local selfLock = lm and dist3(v3(lm.p), pos) < C.OWN_R
+      if selfLock and not warnedSelf then
+        note("BOAT IS LOCKED ON THIS ROCKET (" .. tostring(lm.id) .. "): not launching. Restart BoatRadar with Xan's id.")
+        warnedSelf = true
+      end
+      if lm and not selfLock and la < C.LINK_AGE and (not DOCK_ID or tostring(lm.id):sub(1, #DOCK_ID) == DOCK_ID) then
         tgtId = tostring(lm.id or "")
         local lp = v3(lm.p)
         note(string.format("BOAT LINK: ship %s at %.0f blocks, %.0f m/s (msg %s, %.2f s old): launching", tgtId, math.sqrt((lp.x - pos.x) ^ 2 + (lp.y - pos.y) ^ 2 + (lp.z - pos.z) ^ 2), math.sqrt(dot(v3(type(lm.v) == "table" and lm.v or { 0, 0, 0 }), v3(type(lm.v) == "table" and lm.v or { 0, 0, 0 }))), tostring(lm.seq), la))
