@@ -54,8 +54,8 @@ local C = {
   DOCK_N = 4,
   DOCK_RE_R = 80,
   DOCK_RE_V = 8,
-  LATCH_ON_R = 7,
-  LATCH_T = 0.4,
+  LATCH_ON_R = 3,
+  LATCH_LEAD = 0.12,
   LINK_FILE = "net.dock.json",
   LINK_AGE = 2,
   DOCK_MASS = 0.15,
@@ -786,8 +786,11 @@ local function run()
         else
           reAtt = false
         end
-        local near = em < C.LATCH_ON_R + C.LATCH_T * math.sqrt(dot(rv, rv))
-        if near and not P.latch then note(string.format("LATCH ON: %.1f blocks from the latch point, closing %.0f m/s (t %.1f)", em, math.sqrt(dot(rv, rv)), T)) end
+        local rv2 = dot(rv, rv)
+        local tca = rv2 > 1e-6 and clamp(dot(e, rv) / rv2, 0, C.LATCH_LEAD) or 0
+        local cpa = add(e, mul(rv, -tca))
+        local near = math.sqrt(dot(cpa, cpa)) < C.LATCH_ON_R
+        if near and not P.latch then note(string.format("LATCH ON: %.1f blocks from the latch point now, %.1f at closest, closing %.0f m/s (t %.1f)", em, math.sqrt(dot(cpa, cpa)), math.sqrt(dot(rv, rv)), T)) end
         P.latch = near
       else
         W = { x = -0.5 * vel.x, y = C.GRAV - 0.8 * vel.y, z = -0.5 * vel.z }
