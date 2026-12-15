@@ -66,6 +66,8 @@ local C = {
   FINAL_MIN_H = 25,
   PULL_A = 0.6,
   PULL_TFLIP = 1.2,
+  PULL_THR = 0.3,
+  PULL_NY = -0.35,
   SHIP_R = 2.5,
   RADAR_HOLD = 1.5,
   MISS_R = 10,
@@ -1131,6 +1133,7 @@ local function run()
       if stage == "TRANSFER" or stage == "SINK" or stage == "STOP" then cmd = want end
       if flipCmd then cmd = flipCmd end
       local liftP = dot(W, nose) / tacc
+      if stage == "CHASE" and pullNoted and nose.y > C.PULL_NY then liftP = math.max(liftP, C.PULL_THR) end
       if flipCmd and MODE ~= "DIVE" then liftP = clamp(liftP, 0, C.FLIP_THR) end
       if stage == "BURN" then liftP = liftP * math.min(1, st / C.BURN_RAMP) end
       if stage == "DIVE" and dot(W, W) < 0.01 then liftP = 0 end
