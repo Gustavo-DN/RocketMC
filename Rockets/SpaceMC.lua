@@ -541,7 +541,7 @@ local function run()
       print("Launch in " .. i) sleep(1)
     end
   end
-  log.writeLine("t stage thr n1 n2 n3 n4 h vy vh tilt dist speed fuel x y z gx gy")
+  log.writeLine("t stage thr n1 n2 n3 n4 h vy vh tilt dist speed fuel x y z gx gy rng err")
   local t0, tl, nextLog = now(), now(), 0
   local stage, st = "BOOST", 0
   local Iv, Iz = 0, 0
@@ -837,7 +837,8 @@ local function run()
         local aTp = add(aT, mul(L, -dot(aT, L)))
         Qc = add(Qc, mul(aTp, C.APN_K * C.DOCK_N * 0.5 * ta * ta / math.max(tgo * tgo, 0.01)))
         local stopH = vel.y < 0 and (vel.y * vel.y) / (2 * C.PULL_A * math.max(tacc - C.GRAV, 1)) + C.DOCK_FLOOR + (-vel.y) * C.PULL_TFLIP * (1 - nose.y) / 2 or C.DOCK_FLOOR
-        if h < stopH and vel.y < 0 then
+        local pull = h < stopH and vel.y < 0
+        if pull then
           if not pullNoted then note(string.format("PULL UP: falling %.0f m/s at +%.0f (t %.1f)", -vel.y, h, T)) pullNoted = true end
           Qc = { x = Qc.x * 0.3, y = math.max(Qc.y, 0) - C.K_RUN * vel.y + (tacc - C.GRAV), z = Qc.z * 0.3 }
         elseif h > stopH + 10 then
@@ -847,10 +848,11 @@ local function run()
         local qlim = 0.9 * tacc - C.GRAV
         if qm > qlim then Qc = mul(Qc, qlim / qm) end
         local Q = add(Qc, { x = 0, y = C.GRAV, z = 0 })
-        local qPar = dot(Q, L)
-        local qPerp = add(Q, mul(L, -qPar))
+        local Lf = (pull and L.y < 0) and unit({ x = L.x, y = 0, z = L.z }) or L
+        local qPar = dot(Q, Lf)
+        local qPerp = add(Q, mul(Lf, -qPar))
         local aL = -qPar + math.sqrt(math.max(tacc * tacc - dot(qPerp, qPerp), 0))
-        W = add(mul(L, qPar + aL), qPerp)
+        W = add(mul(Lf, qPar + aL), qPerp)
         if passMin < C.MISS_R and emT > passMin + C.MISS_GROW and vc < 0 and not reAtt then
           note(string.format("PASSED %.1f from your centre: turning back for another ram (t %.1f)", passMin, T))
           reAtt = true
@@ -1143,6 +1145,7 @@ local function run()
       local d = unit(rf(toBody(w, u, cmd)))
       local s = math.sqrt(d.x * d.x + d.z * d.z)
       local errDeg = math.deg(atan2(s, d.y))
+      P.err = errDeg
       local ex, ez = 0, 0
       if s > 1e-9 then
         local a = math.min(atan2(s, d.y), emax) / s
@@ -1184,8 +1187,8 @@ local function run()
     end
     if tn >= nextLog then
       nextLog = tn + C.LOG_DT
-      log.writeLine(string.format("%.2f %s %.2f %.2f %.2f %.2f %.2f %.1f %+.1f %.1f %.0f %.0f %.1f %s %.0f %.0f %.0f %.2f %.2f", T, stage, P.thr,
-        P.noz[1] or 0, P.noz[2] or 0, P.noz[3] or 0, P.noz[4] or 0, h, vel.y, vh, tilt, dh, speed, tostring(P.fuel or "NA"), pos.x, pos.y, pos.z, P.gx, P.gy))
+      log.writeLine(string.format("%.2f %s %.2f %.2f %.2f %.2f %.2f %.1f %+.1f %.1f %.0f %.0f %.1f %s %.0f %.0f %.0f %.2f %.2f %.1f %.0f", T, stage, P.thr,
+        P.noz[1] or 0, P.noz[2] or 0, P.noz[3] or 0, P.noz[4] or 0, h, vel.y, vh, tilt, dh, speed, tostring(P.fuel or "NA"), pos.x, pos.y, pos.z, P.gx, P.gy, MODE == "DOCK" and lastEm or -1, P.err or 0))
       log.flush()
     end
   end
