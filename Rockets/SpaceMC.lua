@@ -2,6 +2,7 @@ local C = {
   GRAV = 11,
   THRUST_FORCE = 780,
   COUNTDOWN = 5,
+  DOCK_COUNT = 15,
   START_TILT = 20,
   BOOST_THR = 0.5,
   BOOST_VY = 15,
@@ -510,6 +511,10 @@ local function run()
         break
       end
       sleep(C.WAIT_DT)
+    end
+    for i = C.DOCK_COUNT, 1, -1 do
+      if abort then save("CANCELLED") return end
+      print("DOCK launch in " .. i .. " (Backspace cancels)") sleep(1)
     end
   else
     for i = C.COUNTDOWN, 1, -1 do
