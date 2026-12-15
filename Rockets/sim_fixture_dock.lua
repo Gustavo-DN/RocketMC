@@ -53,13 +53,15 @@ local function latchCheck()
       local q = { x = S.pos.x + k * n.x, y = S.pos.y + k * n.y, z = S.pos.z + k * n.z }
       local hz = math.sqrt((q.x - tp.x) ^ 2 + (q.z - tp.z) ^ 2)
       if hz < HR and q.y > tp.y - 2 and q.y < tp.y + 3 then hit = true end
+      if hz < HR + 1 and q.y > tp.y - 3 and q.y < tp.y + 4 and LATCH then S.attached = true end
     end
+    if S.attached then io.stderr:write(string.format("ATTACHED (hull) T=%.2f\n", T)) return end
     if hit then
       if not HIT then io.stderr:write(string.format("HULL HIT T=%.2f\n", T)) HITS = (HITS or 0) + 1 end
       HIT = true
       local rl = { x = S.vel.x - DVX, y = S.vel.y - DVY, z = S.vel.z - DVZ }
       if rl.x * (tp.x - S.pos.x) + rl.y * (tp.y - S.pos.y) + rl.z * (tp.z - S.pos.z) > 0 then S.vel = { x = DVX, y = DVY, z = DVZ } end
-      if LATCH and m < 3 then S.attached = true io.stderr:write(string.format("ATTACHED (hull) T=%.2f\n", T)) end
+      if LATCH then S.attached = true io.stderr:write(string.format("ATTACHED (hull) T=%.2f\n", T)) end
     else
       HIT = false
     end

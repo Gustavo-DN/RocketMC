@@ -49,28 +49,12 @@ local C = {
   SKIM_T = 0,
   DIVE_H = 40,
   DOCK_GO_H = 15,
-  DOCK_DY = 2,
-  DOCK_VMAX = 400,
   DOCK_FLOOR = 10,
   NOSE_TIP = 3,
-  ALIGN_V = 4,
-  RAM_KEEP_R = 7,
-  DOCK_KI = 0,
-  DOCK_IMAX = 8,
-  STUCK_THR = 0.4,
-  DOCK_AH = 15,
-  DOCK_KH = 0.7,
-  DOCK_K = 0.5,
-  DOCK_KY = 0.8,
-  DOCK_VY = 15,
-  DOCK_UNDER = 12,
-  ALIGN_R = 3,
+  DOCK_N = 4,
+  SHIP_R = 5,
   MISS_R = 10,
   MISS_GROW = 3,
-  STUCK_BACK = 1,
-  BACK_T = 2.5,
-  TOUCH_R = 4,
-  LATCH_ON_R = 3,
   LATCH_LEAD = 0.12,
   LATCH_HIT_R = 15,
   LATCH_HOLD = 3,
@@ -548,7 +532,7 @@ local function run()
   local kE, prevVh, vhNow, prevSpeed = C.DRAG_K, nil, nil, nil
   local tgtP, tgtV, tgtT, lostT = nil, nil, 0, 0
   local dockE, radarHas, lastSrc, reAtt, latchHold, lastEm = 1000, false, nil, false, 0, 1000
-  local passMin, backT, stuckT2, ramNoted, IhX, IhZ = 1000, 0, 0, false, 0, 0
+  local passMin = 1000
   local aG, gA = { x = 0, z = 0 }, { x = 0, y = 0 }
   local landT, hopT, lieT, stuckT, gSatT = 0, 0, 0, 0, 0
   local cmd = nose
@@ -785,66 +769,44 @@ local function run()
       if tgtP and lostT < C.LOST_WAIT then
         local pp = add(tgtP, mul(tgtV, T - tgtT))
         local tip = add(me, mul(nose, C.NOSE_TIP))
-        local Lp = { x = pp.x, y = pp.y - C.DOCK_DY, z = pp.z }
-        local eT = add(Lp, mul(tip, -1))
+        local eT = add(pp, mul(tip, -1))
         local emT = math.sqrt(dot(eT, eT))
-        local eV = { x = Lp.x - me.x, y = Lp.y - me.y - C.NOSE_TIP, z = Lp.z - me.z }
-        local hz = math.sqrt(eV.x * eV.x + eV.z * eV.z)
+        local e = add(pp, mul(me, -1))
+        local em = math.sqrt(dot(e, e))
         local rv = add(vel, mul(tgtV, -1))
         local rvm = math.sqrt(dot(rv, rv))
         dockE = math.min(dockE, emT)
+        local L = unit(e)
+        local vc = dot(rv, L)
+        local vp = add(rv, mul(L, -vc))
+        local Qc = mul(vp, -math.max(C.K_RUN, C.DOCK_N * math.max(vc, 1) / math.max(em, 1)))
+        if h < C.DOCK_FLOOR and vel.y < 0 then Qc.y = Qc.y - C.K_RUN * vel.y end
+        local qm = math.sqrt(dot(Qc, Qc))
+        local qlim = 0.9 * tacc - C.GRAV
+        if qm > qlim then Qc = mul(Qc, qlim / qm) end
+        local Q = add(Qc, { x = 0, y = C.GRAV, z = 0 })
+        local qPar = dot(Q, L)
+        local qPerp = add(Q, mul(L, -qPar))
+        local aL = -qPar + math.sqrt(math.max(tacc * tacc - dot(qPerp, qPerp), 0))
+        W = add(mul(L, qPar + aL), qPerp)
+        if passMin < C.MISS_R and emT > passMin + C.MISS_GROW and vc < 0 and not reAtt then
+          note(string.format("PASSED %.1f from your centre: turning back for another ram (t %.1f)", passMin, T))
+          reAtt = true
+        end
         passMin = math.min(passMin, emT)
-        if emT < C.LATCH_HIT_R and rvm < C.TOUCH_V and P.thr > C.STUCK_THR then stuckT2 = stuckT2 + dt else stuckT2 = 0 end
-        if stuckT2 > C.STUCK_BACK then
-          note(string.format("STUCK against the ship %.1f blocks from the dock spot: backing off below (t %.1f)", emT, T))
-          backT, stuckT2 = C.BACK_T, 0
-        end
-        backT = math.max(0, backT - dt)
-        local rvh = math.sqrt(rv.x * rv.x + rv.z * rv.z)
-        local aligned = backT == 0 and eV.y > -2 and ((hz < C.ALIGN_R and rvh < C.ALIGN_V) or (ramNoted and hz < C.RAM_KEEP_R))
-        local U = aligned and 0 or math.max(0, math.min(C.DOCK_UNDER, Lp.y - C.NOSE_TIP - start.y - C.DOCK_FLOOR))
-        local vmh = math.min(C.DOCK_VMAX, C.DOCK_K * hz, math.sqrt(2 * C.DOCK_AH * hz))
-        local vdx, vdz = hz > 1e-3 and eV.x / hz * vmh or 0, hz > 1e-3 and eV.z / hz * vmh or 0
-        local kEh = clamp(kE, 0, 2)
-        IhX = clamp(IhX + C.DOCK_KI * (vdx - rv.x) * dt, -C.DOCK_IMAX, C.DOCK_IMAX)
-        IhZ = clamp(IhZ + C.DOCK_KI * (vdz - rv.z) * dt, -C.DOCK_IMAX, C.DOCK_IMAX)
-        local ax = C.DOCK_KH * (vdx - rv.x) + kEh * (vdx + tgtV.x) + IhX
-        local az = C.DOCK_KH * (vdz - rv.z) + kEh * (vdz + tgtV.z) + IhZ
-        local ay
-        if aligned then
-          ay = 0
-          if not ramNoted then note(string.format("RAM: lined up under the dock, %.1f below, going straight up (t %.1f)", eV.y, T)) ramNoted = true end
-        else
-          ramNoted = false
-          local ey = eV.y - U
-          local vdy = clamp(C.DOCK_KY * ey, -C.DOCK_VY, C.DOCK_VY)
-          if h < C.DOCK_FLOOR then vdy = math.max(vdy, 0) end
-          ay = clamp(C.DOCK_KH * (vdy - rv.y), -0.8 * C.GRAV, tacc)
-        end
-        local wy = C.GRAV + ay
-        local hmax = math.sqrt(math.max(tacc * tacc - math.min(wy, 0.9 * tacc) ^ 2, 0))
-        if aligned then hmax = 0.7 * tacc end
-        local am = math.sqrt(ax * ax + az * az)
-        if am > hmax then ax, az = ax * hmax / am, az * hmax / am end
-        if aligned then wy = math.sqrt(math.max(tacc * tacc - ax * ax - az * az, 0)) end
-        W = { x = ax, y = math.min(wy, tacc), z = az }
-        if passMin < C.MISS_R and emT > passMin + C.MISS_GROW and dot(rv, eT) < 0 and not reAtt then
-          note(string.format("MISSED by %.1f: coming back under (t %.1f)", passMin, T))
-          reAtt, backT = true, C.BACK_T
-        end
-        if emT > C.MISS_R + C.MISS_GROW then reAtt, passMin = false, 1000 end
+        if emT > C.MISS_R + C.MISS_GROW and vc > 0 then reAtt, passMin = false, 1000 end
         local rv2 = dot(rv, rv)
         local tca = rv2 > 1e-6 and clamp(dot(eT, rv) / rv2, 0, C.LATCH_LEAD) or 0
         local cpa = add(eT, mul(rv, -tca))
-        local near = math.sqrt(dot(cpa, cpa)) < C.LATCH_ON_R
+        local near = math.sqrt(dot(cpa, cpa)) < C.SHIP_R
         lastEm = emT
         if emT < C.LATCH_HIT_R and preSpeed and preSpeed - speed > C.IMPACT_DV then
           latchHold = C.LATCH_HOLD
-          note(string.format("IMPACT near the target (%.0f -> %.0f m/s, nose %.1f blocks from the dock spot): dock ON (t %.1f)", preSpeed, speed, emT, T))
+          note(string.format("IMPACT (%.0f -> %.0f m/s, nose %.1f from your centre): dock ON (t %.1f)", preSpeed, speed, emT, T))
         end
-        if emT < C.TOUCH_R and rvm < C.TOUCH_V then latchHold = math.max(latchHold, 0.5) end
+        if emT < C.LATCH_HIT_R and rvm < C.TOUCH_V then latchHold = math.max(latchHold, 0.5) end
         if latchHold > 0 then near, latchHold = true, latchHold - dt end
-        if near and not P.latch then note(string.format("LATCH ON: nose %.1f blocks from the dock spot now, %.1f at closest, closing %.0f m/s (t %.1f)", emT, math.sqrt(dot(cpa, cpa)), rvm, T)) end
+        if near and not P.latch then note(string.format("DOCK ON: nose %.1f from your centre, %.1f at closest, closing %.0f m/s (t %.1f)", emT, math.sqrt(dot(cpa, cpa)), rvm, T)) end
         P.latch = near
       else
         W = { x = -0.5 * vel.x, y = C.GRAV - 0.8 * vel.y, z = -0.5 * vel.z }
