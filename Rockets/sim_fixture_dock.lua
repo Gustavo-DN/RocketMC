@@ -73,7 +73,10 @@ fs.open = function(n, m) if n == "net.dock.json" then return { readAll = functio
 textutils.unserialiseJSON = function(s)
   if s ~= "BOAT" then return nil end
   local tb = math.floor(T / 0.92) * 0.92
-  return { seq = math.floor(T * 20), t = math.floor(tb * 1000), id = "xan-uuid", p = { x = DX0 + DVX * tb, y = S.y0 + DY0 + DVY * tb, z = DZ0 + DVZ * tb }, v = { x = DVX, y = DVY, z = DVZ } }
+  local k = math.floor(T / 0.92)
+  local function nz(i, a) return a * math.sin(k * 12.9898 + i * 78.233) end
+  local BPN, BVN = tonumber(os.getenv("BPN") or 0), tonumber(os.getenv("BVN") or 0)
+  return { seq = math.floor(T * 20), t = math.floor(tb * 1000), id = "xan-uuid", p = { x = DX0 + DVX * tb + nz(1, BPN), y = S.y0 + DY0 + DVY * tb + nz(2, BPN), z = DZ0 + DVZ * tb + nz(3, BPN) }, v = { x = DVX + nz(4, BVN), y = DVY + nz(5, BVN) * 0.3, z = DVZ + nz(6, BVN) } }
 end
 local radar = {
   getTracks = function()

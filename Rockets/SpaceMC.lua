@@ -52,7 +52,8 @@ local C = {
   DOCK_FLOOR = 10,
   NOSE_TIP = 3,
   DOCK_N = 6,
-  DOCK_KP = 2,
+  DOCK_KP = 1,
+  PULL_A = 0.6,
   SHIP_R = 2.5,
   RADAR_HOLD = 1.5,
   MISS_R = 10,
@@ -536,7 +537,7 @@ local function run()
   local kE, prevVh, vhNow, prevSpeed = C.DRAG_K, nil, nil, nil
   local tgtP, tgtV, tgtT, lostT = nil, nil, 0, 0
   local dockE, radarHas, lastSrc, reAtt, latchHold, lastEm = 1000, false, nil, false, 0, 1000
-  local passMin, radT = 1000, -100
+  local passMin, radT, pullNoted = 1000, -100, false
   local aG, gA = { x = 0, z = 0 }, { x = 0, y = 0 }
   local landT, hopT, lieT, stuckT, gSatT = 0, 0, 0, 0, 0
   local cmd = nose
@@ -787,7 +788,13 @@ local function run()
         local vc = dot(rv, L)
         local vp = add(rv, mul(L, -vc))
         local Qc = mul(vp, -math.max(C.DOCK_KP, C.DOCK_N * math.max(vc, 1) / math.max(em, 1)))
-        if h < C.DOCK_FLOOR and vel.y < 0 then Qc.y = Qc.y - C.K_RUN * vel.y end
+        local stopH = vel.y < 0 and (vel.y * vel.y) / (2 * C.PULL_A * math.max(tacc - C.GRAV, 1)) + C.DOCK_FLOOR or C.DOCK_FLOOR
+        if h < stopH and vel.y < 0 then
+          if not pullNoted then note(string.format("PULL UP: falling %.0f m/s at +%.0f (t %.1f)", -vel.y, h, T)) pullNoted = true end
+          Qc = { x = Qc.x * 0.3, y = math.max(Qc.y, 0) - C.K_RUN * vel.y + (tacc - C.GRAV), z = Qc.z * 0.3 }
+        elseif h > stopH + 10 then
+          pullNoted = false
+        end
         local qm = math.sqrt(dot(Qc, Qc))
         local qlim = 0.9 * tacc - C.GRAV
         if qm > qlim then Qc = mul(Qc, qlim / qm) end
