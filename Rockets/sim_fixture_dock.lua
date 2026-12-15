@@ -106,6 +106,6 @@ end
 peripheral.wrap = function(n) if n == "right" then return eng end if n == "back" then return radar end return {} end
 local m = os.getenv("SMODE")
 if m == "HOP" then assert(loadfile("/home/user/RocketMC/Rockets/SpaceMC.lua"))("HOP")
-elseif m == "DOCK" then assert(loadfile("/home/user/RocketMC/Rockets/SpaceMC.lua"))("DOCK", os.getenv("DID"))
+elseif m == "DOCK" then assert(loadfile("/home/user/RocketMC/Rockets/SpaceMC.lua"))("DOCK", os.getenv("DID"), os.getenv("DSIZE"))
 else assert(loadfile("/home/user/RocketMC/Rockets/SpaceMC.lua"))(tonumber(os.getenv("TX")), tonumber(os.getenv("TY") or 0), tonumber(os.getenv("TZ")), m, os.getenv("COLD") and "COLD" or nil) end
 io.stderr:write("RELEASED=" .. tostring(RELEASED) .. string.format(" MINR=%.2f %s HITS=%s ATT=%s\n", MINR, tostring(MINC), tostring(HITS), tostring(S.attached)))

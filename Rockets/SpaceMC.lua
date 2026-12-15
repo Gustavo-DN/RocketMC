@@ -51,8 +51,10 @@ local C = {
   DOCK_GO_H = 15,
   DOCK_FLOOR = 10,
   NOSE_TIP = 3,
-  DOCK_N = 4,
+  DOCK_N = 6,
+  DOCK_KP = 2,
   SHIP_R = 2.5,
+  RADAR_HOLD = 1.5,
   MISS_R = 10,
   MISS_GROW = 3,
   LATCH_LEAD = 0.06,
@@ -202,7 +204,8 @@ if MODE == "ARC" then MODE = "DIVE" end
 local NETLIKE = MODE == "NET" or MODE == "DIVE"
 local COLD = tostring(args[5] or ""):upper() == "COLD" or MODE == "DOCK"
 local TGT
-local DOCK_ID = MODE == "DOCK" and args[2] and tostring(args[2]) or nil
+local DOCK_ID = MODE == "DOCK" and args[2] and not tonumber(args[2]) and tostring(args[2]) or nil
+local DOCK_SIZE = MODE == "DOCK" and (tonumber(args[2]) or tonumber(args[3])) or nil
 if MODE == "HOP" or MODE == "DOCK" then
   TGT = nil
 else
@@ -210,7 +213,7 @@ else
   if not (TGT.x and TGT.y and TGT.z) or (MODE ~= "SPLASH" and MODE ~= "DIVE" and MODE ~= "NET") then
     print("Usage: SpaceMC <x> <y> <z> SPLASH|DIVE|NET [COLD]")
     print("       SpaceMC HOP   (test: hop and land)")
-    print("       SpaceMC DOCK [id]   (catch a ship seen by the radar)")
+    print("       SpaceMC DOCK [id] [ship width]   (catch a ship seen by the radar)")
     print("y = water surface, slime top or net height")
     return
   end
@@ -438,6 +441,7 @@ local function run()
   end
   log = fs.open(C.LOG, "w")
   note(string.format("START %s to %.0f %.0f %.0f: %.0f blocks. Nose = body %s, inertia %.2f %.2f %.2f, mass %.2f", MODE, TGT.x, TGT.y, TGT.z, dist0, axisName, diag[1], diag[2], diag[3], mass or 0))
+  if DOCK_SIZE then note(string.format("DOCK: target ship about %.0f blocks wide, dock turns on within %.1f of its centre", DOCK_SIZE, math.max(C.SHIP_R, DOCK_SIZE / 2))) end
   note(string.format("engine %s, steering RCS %s (%d nozzles), tank %s, gravity %.2f", engName, steer.name, steerN, tostring(tankName), C.GRAV))
   if tankName and eng.pullFluid then
     local function engLevel()
@@ -532,7 +536,7 @@ local function run()
   local kE, prevVh, vhNow, prevSpeed = C.DRAG_K, nil, nil, nil
   local tgtP, tgtV, tgtT, lostT = nil, nil, 0, 0
   local dockE, radarHas, lastSrc, reAtt, latchHold, lastEm = 1000, false, nil, false, 0, 1000
-  local passMin = 1000
+  local passMin, radT = 1000, -100
   local aG, gA = { x = 0, z = 0 }, { x = 0, y = 0 }
   local landT, hopT, lieT, stuckT, gSatT = 0, 0, 0, 0, 0
   local cmd = nose
@@ -751,8 +755,11 @@ local function run()
           end
           tgtP, tgtT = kp, T
         end
-        src = "radar"
-      else
+        src, radT = "radar", T
+      elseif radarHas and tgtP and T - radT < C.RADAR_HOLD then
+        src = "radar (held)"
+      end
+      if not src then
         local lm, la = readLink()
         if lm and la < C.LINK_AGE and (not tgtId or tostring(lm.id) == tgtId) then
           tgtId = tgtId or tostring(lm.id or "")
@@ -779,7 +786,7 @@ local function run()
         local L = unit(e)
         local vc = dot(rv, L)
         local vp = add(rv, mul(L, -vc))
-        local Qc = mul(vp, -math.max(C.K_RUN, C.DOCK_N * math.max(vc, 1) / math.max(em, 1)))
+        local Qc = mul(vp, -math.max(C.DOCK_KP, C.DOCK_N * math.max(vc, 1) / math.max(em, 1)))
         if h < C.DOCK_FLOOR and vel.y < 0 then Qc.y = Qc.y - C.K_RUN * vel.y end
         local qm = math.sqrt(dot(Qc, Qc))
         local qlim = 0.9 * tacc - C.GRAV
@@ -798,7 +805,7 @@ local function run()
         local rv2 = dot(rv, rv)
         local tca = rv2 > 1e-6 and clamp(dot(eT, rv) / rv2, 0, C.LATCH_LEAD) or 0
         local cpa = add(eT, mul(rv, -tca))
-        local near = math.sqrt(dot(cpa, cpa)) < C.SHIP_R
+        local near = math.sqrt(dot(cpa, cpa)) < (DOCK_SIZE and math.max(C.SHIP_R, DOCK_SIZE / 2) or C.SHIP_R)
         lastEm = emT
         if emT < C.LATCH_HIT_R and preSpeed and preSpeed - speed > C.IMPACT_DV then
           latchHold = C.LATCH_HOLD
