@@ -49,11 +49,17 @@ local function latchCheck()
   local HR = tonumber(os.getenv("HULLR") or 0)
   if HR > 0 and not S.attached then
     local hit = false
+    local P0 = PREVP or S.pos
+    PREVP = { x = S.pos.x, y = S.pos.y, z = S.pos.z }
+    for sub = 0, 4 do
+    local fs = sub / 4
+    local pc = { x = P0.x + (S.pos.x - P0.x) * fs, y = P0.y + (S.pos.y - P0.y) * fs, z = P0.z + (S.pos.z - P0.z) * fs }
     for k = 0, 3 do
-      local q = { x = S.pos.x + k * n.x, y = S.pos.y + k * n.y, z = S.pos.z + k * n.z }
+      local q = { x = pc.x + k * n.x, y = pc.y + k * n.y, z = pc.z + k * n.z }
       local hz = math.sqrt((q.x - tp.x) ^ 2 + (q.z - tp.z) ^ 2)
       if hz < HR and q.y > tp.y - 2 and q.y < tp.y + 3 then hit = true end
       if hz < HR + 1 and q.y > tp.y - 3 and q.y < tp.y + 4 and LATCH then S.attached = true end
+    end
     end
     if S.attached then io.stderr:write(string.format("ATTACHED (hull) T=%.2f\n", T)) return end
     if hit then

@@ -152,6 +152,9 @@ local C = {
   G_ID = 0.27,
   G_ID_T = 0.3,
   G_ID_GAP = 0.5,
+  G_ID_T_S = 0.2,
+  G_ID_GAP_S = 0.3,
+  G_SETTLE_S = 0.1,
   G_MIN = 2,
   G_TAU = 0.4,
   G_LAG = 0.23,
@@ -664,7 +667,7 @@ local function run()
               A = nil
               note("STEERING MAP INCOMPLETE: landing straight down")
               stage, st, MODE = "SINK", 0, "ABORT"
-            elseif COLD or MODE == "DOCK" then
+            elseif COLD and MODE ~= "DOCK" then
               waitTurn = true
               note("GIMBAL test skipped (" .. (COLD and "COLD launch" or "DOCK") .. "): RCS steering only")
             elseif eng.noGimbal then
@@ -681,16 +684,18 @@ local function run()
         note(string.format("GIMBAL test stopped: tilt %.0f deg, RCS steering only", tilt))
       end
       if gI and not waitTurn then
-        local kg = st - C.ID_SETTLE
+        local shortG = MODE == "DOCK"
+        local gT, gGap = shortG and C.G_ID_T_S or C.G_ID_T, shortG and C.G_ID_GAP_S or C.G_ID_GAP
+        local kg = st - (shortG and C.G_SETTLE_S or C.ID_SETTLE)
         P.gx, P.gy = 0, 0
         if kg >= 0 then
           if not w0 then w0, gThr, rI = omr, 0, { x = 0, z = 0 } end
           local ax2, sg = math.ceil(gI / 2), gI % 2 == 1 and 1 or -1
-          if kg < C.G_ID_T then
+          if kg < gT then
             if ax2 == 1 then P.gx = sg * C.G_ID else P.gy = sg * C.G_ID end
             gThr = gThr + P.thr * dt
           end
-          if kg >= C.G_ID_T + C.G_ID_GAP then
+          if kg >= gT + gGap then
             local sc = sg / (2 * C.G_ID * math.max(gThr, 1e-3))
             if sg > 0 then Mg[ax2] = { x = 0, z = 0 } end
             Mg[ax2].x, Mg[ax2].z = Mg[ax2].x + (omr.x - w0.x - rI.x) * sc, Mg[ax2].z + (omr.z - w0.z - rI.z) * sc
