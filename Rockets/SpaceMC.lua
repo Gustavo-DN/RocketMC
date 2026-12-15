@@ -68,6 +68,7 @@ local C = {
   PULL_TFLIP = 1.2,
   PULL_THR = 0.3,
   PULL_NY = -0.35,
+  PULL_MIN_H = 4,
   SHIP_R = 2.5,
   RADAR_HOLD = 1.5,
   MISS_R = 10,
@@ -177,6 +178,8 @@ local C = {
   G_SHARE_ERR = 10,
   G_OFF_ERR = 15,
   G_OFF_T = 1.5,
+  G_ON_ERR = 20,
+  G_ON_T = 1,
   GROUND_H = 15,
   LIE_T = 2,
   STUCK_K = 1.6,
@@ -840,6 +843,7 @@ local function run()
         Qc = add(Qc, mul(aTp, C.APN_K * C.DOCK_N * 0.5 * ta * ta / math.max(tgo * tgo, 0.01)))
         local stopH = vel.y < 0 and (vel.y * vel.y) / (2 * C.PULL_A * math.max(tacc - C.GRAV, 1)) + C.DOCK_FLOOR + (-vel.y) * C.PULL_TFLIP * (1 - nose.y) / 2 or C.DOCK_FLOOR
         local pull = h < stopH and vel.y < 0
+        P.pull = pull and h > C.PULL_MIN_H
         if pull then
           if not pullNoted then note(string.format("PULL UP: falling %.0f m/s at +%.0f (t %.1f)", -vel.y, h, T)) pullNoted = true end
           Qc = { x = Qc.x * 0.3, y = math.max(Qc.y, 0) - C.K_RUN * vel.y + (tacc - C.GRAV), z = Qc.z * 0.3 }
@@ -875,6 +879,7 @@ local function run()
         if near and not P.latch then note(string.format("DOCK ON: nose %.1f from your centre, %.1f at closest, closing %.0f m/s (t %.1f)", emT, math.sqrt(dot(cpa, cpa)), rvm, T)) end
         P.latch = near
       else
+        P.pull = false
         W = { x = -0.5 * vel.x, y = C.GRAV - 0.8 * vel.y, z = -0.5 * vel.z }
         if lostT >= C.LOST_LAND then
           P.latch = false
@@ -1133,7 +1138,7 @@ local function run()
       if stage == "TRANSFER" or stage == "SINK" or stage == "STOP" then cmd = want end
       if flipCmd then cmd = flipCmd end
       local liftP = dot(W, nose) / tacc
-      if stage == "CHASE" and pullNoted and nose.y > C.PULL_NY then liftP = math.max(liftP, C.PULL_THR) end
+      if stage == "CHASE" and P.pull and nose.y > C.PULL_NY then liftP = math.max(liftP, C.PULL_THR) end
       if flipCmd and MODE ~= "DIVE" then liftP = clamp(liftP, 0, C.FLIP_THR) end
       if stage == "BURN" then liftP = liftP * math.min(1, st / C.BURN_RAMP) end
       if stage == "DIVE" and dot(W, W) < 0.01 then liftP = 0 end
@@ -1158,6 +1163,13 @@ local function run()
       iI.z = clamp(iI.z + ez * dt, -C.I_MAX, C.I_MAX)
       local ax = clamp(kp * ex + C.KI * iI.x - kd * omr.x, -amax, amax)
       local az = clamp(kp * ez + C.KI * iI.z - kd * omr.z, -amax, amax)
+      if P.gOff and not G then
+        P.gOnT = errDeg < C.G_ON_ERR and P.gOnT + dt or 0
+        if P.gOnT > C.G_ON_T then
+          G, P.gOff, gSatT = true, false, 0
+          note(string.format("GIMBAL back ON: error %.0f deg (t %.1f)", errDeg, T))
+        end
+      end
       if G and P.thr >= C.G_THR_MIN and stage ~= "BOOST" or (G and stage == "BOOST" and waitTurn) then
         local f = math.min(1, dt / C.G_TAU)
         aG.x, aG.z = aG.x + (ax - aG.x) * f, aG.z + (az - aG.z) * f
@@ -1173,7 +1185,7 @@ local function run()
         gA.x, gA.y = gA.x + (P.gx - gA.x) * f, gA.y + (P.gy - gA.y) * f
         if (math.abs(P.gx) >= C.GMAX * 0.95 or math.abs(P.gy) >= C.GMAX * 0.95) and errDeg > C.G_OFF_ERR then gSatT = gSatT + dt else gSatT = 0 end
         if gSatT > C.G_OFF_T then
-          G, P.gx, P.gy = false, 0, 0
+          G, P.gx, P.gy, P.gOff, P.gOnT = false, 0, 0, true, 0
           note(string.format("GIMBAL OFF: saturated %.1f s with %.0f deg error, RCS only (t %.1f)", gSatT, errDeg, T))
         elseif errDeg < C.G_SHARE_ERR then
           ax = ax - C.G_SHARE * (Mg[1].x * gA.x + Mg[2].x * gA.y) * P.thr
