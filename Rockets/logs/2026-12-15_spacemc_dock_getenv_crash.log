@@ -1,0 +1,22 @@
+EVENT START DOCK to 1989 -58 3986: 0 blocks. Nose = body -x, inertia 3.38 23.48 23.48, mass 8.27
+EVENT engine right, steering RCS ship 20481028,129,20489224 (4 nozzles), tank nil, gravity 11.00
+EVENT BOAT LINK: ship be94362d-00c6-48de-95b4-a6d863e4aecc at 193 blocks, 0 m/s (msg 1, 1.45 s old): launching
+t stage thr n1 n2 n3 n4 h vy vh tilt dist speed fuel x y z gx gy
+EVENT BOOST
+0.05 BOOST 0.38 0.00 0.00 0.00 0.00 0.0 +0.0 0.0 0 0 0.0 NA 1989 -58 3986 0.00 0.00
+0.30 BOOST 0.38 0.30 0.00 0.00 0.00 0.0 +0.1 0.2 0 0 0.2 NA 1989 -58 3986 0.00 0.00
+EVENT NOZZLE 1: pitch +5.73  roll +0.00  yaw +0.00 rad/s2
+0.60 BOOST 0.35 0.00 0.00 0.00 0.00 0.4 +2.8 0.7 5 0 2.9 NA 1989 -57 3986 0.00 0.00
+0.90 BOOST 0.25 0.00 0.00 0.00 0.00 2.3 +8.5 1.5 8 1 8.6 NA 1989 -55 3987 0.00 0.00
+EVENT NOZZLE 2: pitch -4.40  roll +0.00  yaw -0.00 rad/s2
+1.15 BOOST 0.20 0.00 0.00 0.30 0.00 4.9 +11.6 2.3 9 1 11.9 NA 1989 -53 3987 0.00 0.00
+1.40 BOOST 0.18 0.00 0.00 0.00 0.00 8.0 +13.1 2.9 10 2 13.4 NA 1989 -50 3988 0.00 0.00
+EVENT NOZZLE 3: pitch -0.38  roll +0.01  yaw +8.31 rad/s2
+1.70 BOOST 0.16 0.00 0.00 0.00 0.30 12.1 +13.9 3.6 14 3 14.4 NA 1989 -45 3989 0.00 0.00
+1.95 BOOST 0.16 0.00 0.00 0.00 0.00 15.6 +14.2 4.0 14 4 14.8 NA 1988 -42 3990 0.00 0.00
+EVENT NOZZLE 4: pitch -0.28  roll -0.01  yaw -7.95 rad/s2
+EVENT GIMBAL test skipped (COLD launch): RCS steering only
+EVENT THRUST 84.3 m/s2 at full throttle (hover 0.13), height +16, climbing 14 m/s (t 2.0)
+EVENT COAST: engine off, pointing at the target (t 2.0)
+EVENT GUIDANCE: boat (t 2.1)
+EVENT ERROR /SpaceMC.lua:755: attempt to call field 'getenv' (a nil value)

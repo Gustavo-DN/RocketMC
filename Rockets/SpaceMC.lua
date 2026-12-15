@@ -752,7 +752,7 @@ local function run()
         local Q = add(Qc, { x = 0, y = C.GRAV, z = 0 })
         local qPar = dot(Q, L)
         local qPerp = add(Q, mul(L, -qPar))
-        local aL = vc < math.min(C.DOCK_VMAX, (tonumber(os.getenv("VEND") or 999)) + math.sqrt(60 * em)) and -qPar + math.sqrt(math.max(tacc * tacc - dot(qPerp, qPerp), 0)) or 0
+        local aL = vc < C.DOCK_VMAX and -qPar + math.sqrt(math.max(tacc * tacc - dot(qPerp, qPerp), 0)) or 0
         W = add(mul(L, qPar + aL), qPerp)
         local rvm = math.sqrt(dot(rv, rv))
         if em < C.DOCK_RE_R and rvm > C.DOCK_RE_V and vc < 0.5 * rvm then
@@ -1076,10 +1076,6 @@ local function run()
     elseif stage ~= "BOOST" then
       P.gx, P.gy = 0, 0
       for i = 1, steerN do P.noz[i] = 0 end
-    end
-    if P.fuel and P.fuel < C.FUEL_LOW and not P.lowNoted then
-      P.lowNoted = true
-      note(string.format("LOW FUEL: %d mB in the tank + ~%d in the engine (t %.1f)", P.fuel, C.ENGINE_FUEL, T))
     end
     if tn >= nextLog then
       nextLog = tn + C.LOG_DT
