@@ -52,6 +52,8 @@ local C = {
   DOCK_VMAX = 400,
   DOCK_FLOOR = 10,
   DOCK_N = 4,
+  DOCK_RE_R = 80,
+  DOCK_RE_V = 8,
   LATCH_ON_R = 7,
   LATCH_T = 0.4,
   LINK_FILE = "net.dock.json",
@@ -490,7 +492,7 @@ local function run()
   local flipA, flipCmd, fwdB, dropA = nil, nil, nil, 0
   local kE, prevVh, vhNow, prevSpeed = C.DRAG_K, nil, nil, nil
   local tgtP, tgtV, tgtT, lostT = nil, nil, 0, 0
-  local dockE, radarHas, lastSrc = 1000, false, nil
+  local dockE, radarHas, lastSrc, reAtt = 1000, false, nil, false
   local aG, gA = { x = 0, z = 0 }, { x = 0, y = 0 }
   local landT, hopT, lieT, stuckT, gSatT = 0, 0, 0, 0, 0
   local cmd = nose
@@ -733,14 +735,24 @@ local function run()
         local rv = add(vel, mul(tgtV, -1))
         local vc = dot(rv, L)
         local vp = add(rv, mul(L, -vc))
-        local Q = add(mul(vp, -math.max(C.K_RUN, C.DOCK_N * math.max(vc, 1) / math.max(em, 1))), { x = 0, y = C.GRAV, z = 0 })
-        if h < C.DOCK_FLOOR and vel.y < 0 then Q.y = Q.y - C.K_RUN * vel.y end
-        local qm = math.sqrt(dot(Q, Q))
-        if qm > 0.9 * tacc then Q = mul(Q, 0.9 * tacc / qm) end
+        local Qc = mul(vp, -math.max(C.K_RUN, C.DOCK_N * math.max(vc, 1) / math.max(em, 1)))
+        if h < C.DOCK_FLOOR and vel.y < 0 then Qc.y = Qc.y - C.K_RUN * vel.y end
+        local qm = math.sqrt(dot(Qc, Qc))
+        local qlim = 0.9 * tacc - C.GRAV
+        if qm > qlim then Qc = mul(Qc, qlim / qm) end
+        local Q = add(Qc, { x = 0, y = C.GRAV, z = 0 })
         local qPar = dot(Q, L)
         local qPerp = add(Q, mul(L, -qPar))
-        local aL = vc < C.DOCK_VMAX and -qPar + math.sqrt(math.max(tacc * tacc - dot(qPerp, qPerp), 0)) or 0
+        local aL = vc < math.min(C.DOCK_VMAX, (tonumber(os.getenv("VEND") or 999)) + math.sqrt(60 * em)) and -qPar + math.sqrt(math.max(tacc * tacc - dot(qPerp, qPerp), 0)) or 0
         W = add(mul(L, qPar + aL), qPerp)
+        local rvm = math.sqrt(dot(rv, rv))
+        if em < C.DOCK_RE_R and rvm > C.DOCK_RE_V and vc < 0.5 * rvm then
+          if not reAtt then note(string.format("MISSED by ~%.1f: braking to turn around, %.0f blocks, %.0f m/s (t %.1f)", dockE, em, rvm, T)) end
+          reAtt = true
+          W = add(mul(rv, -0.9 * tacc / rvm), { x = 0, y = C.GRAV, z = 0 })
+        else
+          reAtt = false
+        end
         local near = em < C.LATCH_ON_R + C.LATCH_T * math.sqrt(dot(rv, rv))
         if near and not P.latch then note(string.format("LATCH ON: %.1f blocks from the latch point, closing %.0f m/s (t %.1f)", em, math.sqrt(dot(rv, rv)), T)) end
         P.latch = near

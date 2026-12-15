@@ -42,7 +42,7 @@ local function latchCheck()
   local f = dd > 1e-9 and math.max(0, math.min(1, -(a.x * d.x + a.y * d.y + a.z * d.z) / dd)) or 0
   local c = { x = a.x + d.x * f, y = a.y + d.y * f, z = a.z + d.z * f }
   local m = math.sqrt(c.x * c.x + c.y * c.y + c.z * c.z)
-  if m < MINR then MINR = m end
+  if m < MINR then MINR = m MINC = string.format("%.2f %.2f %.2f T=%.2f v=%.0f %.0f %.0f", c.x, c.y, c.z, T, S.vel.x, S.vel.y, S.vel.z) end
   if not S.attached and LATCH and math.sqrt(c.x * c.x + c.z * c.z) < 1.5 and math.abs(c.y) < 1 then S.attached = true io.stderr:write(string.format("ATTACHED T=%.2f\n", T)) end
 end
 local realExists, realOpen = fs.exists, fs.open
@@ -50,7 +50,7 @@ fs.exists = function(n) if n == "net.dock.json" then return BOAT and T >= tonumb
 fs.open = function(n, m) if n == "net.dock.json" then return { readAll = function() return "BOAT" end, close = function() end } end return realOpen(n, m) end
 textutils.unserialiseJSON = function(s)
   if s ~= "BOAT" then return nil end
-  local tb = T - 0.15
+  local tb = math.floor(T / 0.92) * 0.92
   return { seq = math.floor(T * 20), t = math.floor(tb * 1000), id = "xan-uuid", p = { x = DX0 + DVX * tb, y = S.y0 + DY0 + DVY * tb, z = DZ0 + DVZ * tb }, v = { x = DVX, y = DVY, z = DVZ } }
 end
 local radar = {
@@ -80,4 +80,4 @@ local m = os.getenv("SMODE")
 if m == "HOP" then assert(loadfile("/home/user/RocketMC/Rockets/SpaceMC.lua"))("HOP")
 elseif m == "DOCK" then assert(loadfile("/home/user/RocketMC/Rockets/SpaceMC.lua"))("DOCK", os.getenv("DID"))
 else assert(loadfile("/home/user/RocketMC/Rockets/SpaceMC.lua"))(tonumber(os.getenv("TX")), tonumber(os.getenv("TY") or 0), tonumber(os.getenv("TZ")), m, os.getenv("COLD") and "COLD" or nil) end
-io.stderr:write("RELEASED=" .. tostring(RELEASED) .. string.format(" MINR=%.2f ATT=%s\n", MINR, tostring(S.attached)))
+io.stderr:write("RELEASED=" .. tostring(RELEASED) .. string.format(" MINR=%.2f %s ATT=%s\n", MINR, tostring(MINC), tostring(S.attached)))
