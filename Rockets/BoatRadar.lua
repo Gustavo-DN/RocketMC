@@ -3,6 +3,8 @@ local C = {
   OWN_R = 24,
   DT = 0.05,
   TV_TAU = 1.5,
+  DRAW_DT = 0.25,
+  GONE_T = 5,
 }
 
 local args = { ... }
@@ -22,69 +24,199 @@ for _, n in ipairs(peripheral.getNames()) do
 end
 if not radar then print("No radar with getTracks() found.") return end
 
-local function send(msg)
-  local text = textutils.serialiseJSON(msg)
-  local f = io.open("net." .. C.HOST .. ".tmp", "w")
-  if not f then return end
-  f:write(text)
-  f:close()
-  if fs.exists("net." .. C.HOST .. ".json") then fs.delete("net." .. C.HOST .. ".json") end
-  fs.move("net." .. C.HOST .. ".tmp", "net." .. C.HOST .. ".json")
-end
-
 local function radarPos()
   local ok, rp = pcall(radar.getPosition)
-  if ok and type(rp) == "table" then return v3(rp), "radar" end
+  if ok and type(rp) == "table" then return v3(rp) end
   if sublevel and sublevel.getLogicalPose then
     local okS, pose = pcall(sublevel.getLogicalPose)
-    if okS and type(pose) == "table" and pose.position then return v3(pose.position), "boat" end
+    if okS and type(pose) == "table" and pose.position then return v3(pose.position) end
   end
   return nil
 end
 
-local seq, lock, lp, lt, lst, vel = 0, nil, nil, nil, nil, { x = 0, y = 0, z = 0 }
-local rp0, src = radarPos()
-if not rp0 and not want then print("This radar gives no position: run BoatRadar <xan ship id prefix>") return end
-print("BoatRadar: looking for " .. (want and ("ship " .. want) or "the nearest ship farther than " .. C.OWN_R .. " blocks") .. (src and (" (our position from " .. src .. ")") or "") .. ". Ctrl+T to stop.")
-while true do
+local LINK, TMP = "net." .. C.HOST .. ".json", "net." .. C.HOST .. ".tmp"
+local function send(msg)
+  local f = io.open(TMP, "w")
+  if not f then return end
+  f:write(textutils.serialiseJSON(msg))
+  f:close()
+  if fs.exists(LINK) then fs.delete(LINK) end
+  fs.move(TMP, LINK)
+end
+local function unsend()
+  if fs.exists(LINK) then fs.delete(LINK) end
+end
+
+local ships, list = {}, {}
+local lock, seq, scroll, running = nil, 0, 0, true
+local status = "Click a ship to send the rocket after it."
+local myPos
+
+local function scan()
   local ok, tr = pcall(radar.getTracks)
-  local rp = radarPos() or rp0 or { x = 0, y = 0, z = 0 }
-  local best, bd
+  myPos = radarPos() or myPos
+  local t = now()
   for _, k in pairs(ok and type(tr) == "table" and tr or {}) do
     if type(k) == "table" and isShip(k) then
-      local p, id = v3(k.position), tostring(k.id or "")
-      local d = dist(p, rp)
-      local match
-      if lock then match = id == lock
-      elseif want then match = id:sub(1, #want) == want
-      else match = d > C.OWN_R end
-      if match and (not bd or d < bd) then best, bd = k, d end
-    end
-  end
-  local t = now()
-  if best then
-    local p = v3(best.position)
-    local stn = tonumber(best.scannedTime)
-    if not lock then
-      lock = tostring(best.id or "")
-      print(string.format("Locked %s at %.0f blocks", lock, bd))
-    end
-    local fresh = not lp or (stn and stn ~= lst) or (not stn and (p.x ~= lp.x or p.y ~= lp.y or p.z ~= lp.z))
-    if fresh then
-      if lp then
-        local dt = (stn and lst) and (stn - lst) / 20 or (t - lt) / 1000
+      local id = tostring(k.id or "?")
+      local p, stn = v3(k.position), tonumber(k.scannedTime)
+      local s = ships[id]
+      if not s then
+        s = { id = id, p = p, t = t, st = stn, v = { x = 0, y = 0, z = 0 }, seen = t }
+        ships[id] = s
+      elseif (stn and stn ~= s.st) or (not stn and (p.x ~= s.p.x or p.y ~= s.p.y or p.z ~= s.p.z)) then
+        local dt = (stn and s.st) and (stn - s.st) / 20 or (t - s.t) / 1000
         if dt > 0.02 then
           local f = math.min(1, dt / C.TV_TAU)
-          vel = { x = vel.x + ((p.x - lp.x) / dt - vel.x) * f, y = vel.y + ((p.y - lp.y) / dt - vel.y) * f, z = vel.z + ((p.z - lp.z) / dt - vel.z) * f }
+          s.v = { x = s.v.x + ((p.x - s.p.x) / dt - s.v.x) * f, y = s.v.y + ((p.y - s.p.y) / dt - s.v.y) * f, z = s.v.z + ((p.z - s.p.z) / dt - s.v.z) * f }
         end
+        s.p, s.t, s.st = p, t, stn
       end
-      lp, lt, lst = p, t, stn
+      s.seen = t
     end
-    seq = seq + 1
-    send({ seq = seq, t = lt, id = lock, p = lp, v = vel })
-    term.setCursorPos(1, 3)
-    term.clearLine()
-    term.write(string.format("%s  %.0f blocks  %.1f m/s  scan %.1f s old  msg %d", lock:sub(1, 8), bd, math.sqrt(vel.x ^ 2 + vel.y ^ 2 + vel.z ^ 2), (t - lt) / 1000, seq))
   end
-  sleep(C.DT)
+  list = {}
+  for id, s in pairs(ships) do
+    if t - s.seen > C.GONE_T * 1000 and id ~= lock then ships[id] = nil
+    else
+      s.d = myPos and dist(s.p, myPos) or nil
+      s.own = s.d ~= nil and s.d < C.OWN_R
+      list[#list + 1] = s
+    end
+  end
+  table.sort(list, function(a, b) return (a.d or 1e9) < (b.d or 1e9) end)
+  if not lock and want then
+    for _, s in ipairs(list) do
+      if s.id:sub(1, #want) == want and not s.own then
+        lock = s.id
+        status = "Locked " .. s.id:sub(1, 8) .. " (from the command line)."
+        break
+      end
+    end
+  end
+  local s = lock and ships[lock]
+  if s then
+    seq = seq + 1
+    send({ seq = seq, t = s.t, id = s.id, p = s.p, v = s.v })
+  end
 end
+
+local W, H = term.getSize()
+local colour = term.isColour and term.isColour()
+local function col(fg, bg)
+  if not colour then return end
+  if fg then term.setTextColour(fg) end
+  if bg then term.setBackgroundColour(bg) end
+end
+local function at(x, y, txt, fg, bg)
+  term.setCursorPos(x, y)
+  col(fg, bg)
+  term.write(txt)
+end
+local function pad(s) return (s .. string.rep(" ", W)):sub(1, W) end
+local function heading(v)
+  if math.sqrt(v.x * v.x + v.z * v.z) < 0.5 then return "-" end
+  local a = (math.deg(math.atan2(v.x, -v.z)) + 360) % 360
+  local names = { "N", "NE", "E", "SE", "S", "SW", "W", "NW" }
+  return string.format("%3d %s", math.floor(a + 0.5) % 360, names[math.floor((a + 22.5) / 45) % 8 + 1])
+end
+local ROW0 = 3
+local function rows() return H - ROW0 - 1 end
+
+local function draw()
+  col(colours.white, colours.black)
+  term.clear()
+  at(1, 1, pad(" BOAT RADAR"), colours.black, colours.lightBlue)
+  local hdr = string.format("%d ship%s ", #list, #list == 1 and "" or "s")
+  at(W - #hdr + 1, 1, hdr, colours.black, colours.lightBlue)
+  at(1, 2, pad(" ID         DIST    Y  SPEED  HEADING"), colours.lightGrey, colours.black)
+  local t = now()
+  for i = 1, rows() do
+    local s = list[i + scroll]
+    if s then
+      local age = (t - s.seen) / 1000
+      local spd = math.sqrt(s.v.x ^ 2 + s.v.y ^ 2 + s.v.z ^ 2)
+      local line = string.format(" %-9s %6s %4d %4.0f m/s  %s", s.id:sub(1, 9), s.d and string.format("%.0f", s.d) or "?", math.floor(s.p.y + 0.5), spd, heading(s.v))
+      if s.own then line = line .. "  BOAT/ROCKET" elseif age > 2 then line = line .. "  LOST" end
+      local fg, bg = colours.white, colours.black
+      if s.id == lock then fg, bg = colours.black, colours.lime
+      elseif s.own then fg = colours.grey
+      elseif age > 2 then fg = colours.orange end
+      at(1, ROW0 + i - 1, pad(line), fg, bg)
+    end
+  end
+  if scroll > 0 then at(W, ROW0, "^", colours.yellow, colours.black) end
+  if #list > rows() + scroll then at(W, ROW0 + rows() - 1, "v", colours.yellow, colours.black) end
+  local s = lock and ships[lock]
+  if s then
+    local age = (t - s.t) / 1000
+    local ok = age < 2
+    at(1, H - 1, pad(string.format(" TARGET %s  %s  scan %.1fs  msg %d", s.id:sub(1, 8), ok and "SENDING" or "STALE", age, seq)), colours.black, ok and colours.lime or colours.orange)
+  else
+    at(1, H - 1, pad(" " .. status), colours.white, colours.grey)
+  end
+  at(1, H, pad(""), colours.white, colours.black)
+  at(2, H, "[ UNLOCK ]", colours.white, colours.red)
+  at(14, H, "[ QUIT ]", colours.white, colours.grey)
+  at(24, H, "click a ship, scroll", colours.lightGrey, colours.black)
+  col(colours.white, colours.black)
+end
+
+local function unlock()
+  lock = nil
+  unsend()
+  status = "Unlocked: the rocket gets nothing now."
+end
+local function pick(i)
+  local s = list[i + scroll]
+  if not s then return end
+  if s.own then
+    status = "That ship is within " .. C.OWN_R .. " blocks: it's the boat or the rocket."
+    lock = nil
+    unsend()
+    return
+  end
+  lock, seq = s.id, 0
+  status = "Locked " .. s.id:sub(1, 8)
+end
+
+local function radarLoop()
+  while running do
+    scan()
+    sleep(C.DT)
+  end
+end
+local function drawLoop()
+  while running do
+    draw()
+    sleep(C.DRAW_DT)
+  end
+end
+local function input()
+  while running do
+    local ev, a, x, y = os.pullEvent()
+    if ev == "mouse_click" or ev == "monitor_touch" then
+      if y >= ROW0 and y < ROW0 + rows() then pick(y - ROW0 + 1)
+      elseif y == H and x >= 2 and x <= 11 then unlock()
+      elseif y == H and x >= 14 and x <= 21 then running = false end
+      draw()
+    elseif ev == "mouse_scroll" then
+      scroll = math.max(0, math.min(scroll + a, math.max(0, #list - rows())))
+      draw()
+    elseif ev == "key" and a == keys.q then
+      running = false
+    elseif ev == "key" and a == keys.u then
+      unlock()
+      draw()
+    elseif ev == "term_resize" then
+      W, H = term.getSize()
+    end
+  end
+end
+
+parallel.waitForAny(radarLoop, drawLoop, input)
+unsend()
+col(colours.white, colours.black)
+term.clear()
+term.setCursorPos(1, 1)
+print("BoatRadar stopped. Link file removed.")
