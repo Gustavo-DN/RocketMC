@@ -54,6 +54,10 @@ local C = {
   DOCK_N = 6,
   DOCK_KP = 1,
   TA_TAU = 0.5,
+  ABG = 1,
+  ABG_A = 0.6,
+  ABG_B = 0.3,
+  ABG_G = 0.05,
   TA_MAX = 20,
   APN_T = 2,
   APN_K = 1,
@@ -548,7 +552,7 @@ local function run()
   local tgtP, tgtV, tgtT, lostT = nil, nil, 0, 0
   local dockE, radarHas, lastSrc, reAtt, latchHold, lastEm = 1000, false, nil, false, 0, 1000
   local passMin, radT, pullNoted, finalRam = 1000, -100, false, false
-  local aT, tvPrev, tvT = { x = 0, y = 0, z = 0 }, nil, 0
+  local aT, tvPrev, tvT, src0 = { x = 0, y = 0, z = 0 }, nil, 0, nil
   local aG, gA = { x = 0, z = 0 }, { x = 0, y = 0 }
   local landT, hopT, lieT, stuckT, gSatT = 0, 0, 0, 0, 0
   local cmd = nose
@@ -763,11 +767,23 @@ local function run()
         if not tgtP then tgtP, tgtT, tgtV = kp, T, { x = 0, y = 0, z = 0 }
         elseif (kp.x - tgtP.x) ^ 2 + (kp.y - tgtP.y) ^ 2 + (kp.z - tgtP.z) ^ 2 > 1e-8 then
           local dtp = T - tgtT
-          if dtp > 0.02 then
-            local f = math.min(1, dtp / C.TV_TAU)
-            tgtV = add(tgtV, mul(add(mul(add(kp, mul(tgtP, -1)), 1 / dtp), mul(tgtV, -1)), f))
+          if C.ABG > 0 and src0 == "radar" and dtp > 0.02 and dtp < 1 then
+            local xp = add(add(tgtP, mul(tgtV, dtp)), mul(aT, 0.5 * dtp * dtp))
+            local r = add(kp, mul(xp, -1))
+            tgtP = add(xp, mul(r, C.ABG_A))
+            tgtV = add(add(tgtV, mul(aT, dtp)), mul(r, C.ABG_B / dtp))
+            aT = add(aT, mul(r, 2 * C.ABG_G / (dtp * dtp)))
+            local am = math.sqrt(dot(aT, aT))
+            if am > C.TA_MAX then aT = mul(aT, C.TA_MAX / am) end
+            tgtT, tvPrev, tvT = T, tgtV, T
+          else
+            if dtp > 0.02 then
+              local f = math.min(1, dtp / C.TV_TAU)
+              tgtV = add(tgtV, mul(add(mul(add(kp, mul(tgtP, -1)), 1 / dtp), mul(tgtV, -1)), f))
+            end
+            tgtP, tgtT = kp, T
           end
-          tgtP, tgtT = kp, T
+          src0 = "radar"
         end
         src, radT = "radar", T
       elseif radarHas and tgtP and T - radT < C.RADAR_HOLD then
@@ -779,7 +795,7 @@ local function run()
           tgtId = tgtId or tostring(lm.id or "")
           tgtP, tgtT = v3(lm.p), T - la
           tgtV = v3(type(lm.v) == "table" and lm.v or { 0, 0, 0 })
-          src = "boat"
+          src, src0 = "boat", "boat"
         end
       end
       if src then lostT = 0 else lostT = lostT + dt end

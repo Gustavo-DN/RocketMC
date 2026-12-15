@@ -24,6 +24,7 @@ peripheral.getNames = function() return { "right", "left", "back" } end
 local DX0, DY0, DZ0 = tonumber(os.getenv("DX0") or 150), tonumber(os.getenv("DY0") or 40), tonumber(os.getenv("DZ0") or 80)
 local DVX, DVY, DVZ = tonumber(os.getenv("DVX") or 0), tonumber(os.getenv("DVY") or 0), tonumber(os.getenv("DVZ") or 0)
 local WOB = tonumber(os.getenv("WOB") or 0)
+local RPN = tonumber(os.getenv("RPN") or 0)
 local CR, CV = tonumber(os.getenv("CR") or 0), tonumber(os.getenv("CV") or 0)
 local function tposAt(t)
   local cx, cz = 0, 0
@@ -105,7 +106,7 @@ local radar = {
     if T < tonumber(os.getenv("APPEAR") or 0) or far then return { own, boat } end
     local q = math.floor(T * 20) / 20
     return { own, boat,
-             { position = tp, velocity = { x = DVX / 20, y = DVY / 20, z = DVZ / 20 }, category = "SABLE", id = "xan-uuid", entityType = "Sable:ship" },
+             { position = { x = tp.x + RPN * math.sin(T * 37.1), y = tp.y + RPN * math.sin(T * 53.7), z = tp.z + RPN * math.sin(T * 41.3) }, velocity = { x = DVX / 20, y = DVY / 20, z = DVZ / 20 }, category = "SABLE", id = "xan-uuid", entityType = "Sable:ship" },
              { position = { x = 30, y = S.y0, z = -20 }, velocity = { x = 0, y = 0, z = 0 }, category = "ANIMAL", id = "sheep", entityType = "entity.minecraft.sheep" } }
   end,
   getPosition = function() return S.pos end,
