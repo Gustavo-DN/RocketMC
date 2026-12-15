@@ -53,6 +53,8 @@ local C = {
   NOSE_TIP = 3,
   DOCK_N = 6,
   DOCK_KP = 1,
+  FINAL_T = 1.5,
+  FINAL_MIN_H = 25,
   PULL_A = 0.6,
   SHIP_R = 2.5,
   RADAR_HOLD = 1.5,
@@ -537,7 +539,7 @@ local function run()
   local kE, prevVh, vhNow, prevSpeed = C.DRAG_K, nil, nil, nil
   local tgtP, tgtV, tgtT, lostT = nil, nil, 0, 0
   local dockE, radarHas, lastSrc, reAtt, latchHold, lastEm = 1000, false, nil, false, 0, 1000
-  local passMin, radT, pullNoted = 1000, -100, false
+  local passMin, radT, pullNoted, finalRam = 1000, -100, false, false
   local aG, gA = { x = 0, z = 0 }, { x = 0, y = 0 }
   local landT, hopT, lieT, stuckT, gSatT = 0, 0, 0, 0, 0
   local cmd = nose
@@ -786,6 +788,7 @@ local function run()
         dockE = math.min(dockE, emT)
         local L = unit(e)
         local vc = dot(rv, L)
+        finalRam = vc > 1 and em / vc < C.FINAL_T and h > C.FINAL_MIN_H
         local vp = add(rv, mul(L, -vc))
         local Qc = mul(vp, -math.max(C.DOCK_KP, C.DOCK_N * math.max(vc, 1) / math.max(em, 1)))
         local stopH = vel.y < 0 and (vel.y * vel.y) / (2 * C.PULL_A * math.max(tacc - C.GRAV, 1)) + C.DOCK_FLOOR or C.DOCK_FLOOR
@@ -1084,7 +1087,7 @@ local function run()
       if flipCmd and MODE ~= "DIVE" then liftP = clamp(liftP, 0, C.FLIP_THR) end
       if stage == "BURN" then liftP = liftP * math.min(1, st / C.BURN_RAMP) end
       if stage == "DIVE" and dot(W, W) < 0.01 then liftP = 0 end
-      if stage ~= "DIVE" and stage ~= "CRUISE" and stage ~= "BURN" and nose.y > 0.05 then liftP = math.min(liftP, (W.y + C.VY_MARGIN) / (tacc * nose.y)) end
+      if stage ~= "DIVE" and stage ~= "CRUISE" and stage ~= "BURN" and not (stage == "CHASE" and finalRam) and nose.y > 0.05 then liftP = math.min(liftP, (W.y + C.VY_MARGIN) / (tacc * nose.y)) end
       P.thr = clamp(liftP, 0, 1)
     end
     local idQuiet = stage == "BOOST" and not waitTurn and not gI
