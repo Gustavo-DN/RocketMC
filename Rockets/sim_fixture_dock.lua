@@ -82,6 +82,12 @@ local radar = {
     local own = { position = { x = S.pos.x, y = S.pos.y, z = S.pos.z }, velocity = { x = 0, y = 0, z = 0 }, category = "SABLE", id = "own-uuid", entityType = "Sable:ship" }
     local boat = { position = { x = 3, y = S.y0 - 2, z = 2 }, velocity = { x = 0, y = 0, z = 0 }, category = "SABLE", id = "boat-uuid", entityType = "Sable:ship" }
     local far = math.sqrt((tp.x - S.pos.x) ^ 2 + (tp.y - S.pos.y) ^ 2 + (tp.z - S.pos.z) ^ 2) > RR
+    local CONE = tonumber(os.getenv("CONE") or 0)
+    if CONE > 0 and not far then
+      local n, dx, dy, dz = SIMNOSE(), tp.x - S.pos.x, tp.y - S.pos.y, tp.z - S.pos.z
+      local dm = math.sqrt(dx * dx + dy * dy + dz * dz)
+      if dm > 1e-3 and (n.x * dx + n.y * dy + n.z * dz) / dm < math.cos(math.rad(CONE)) then far = true end
+    end
     if T < tonumber(os.getenv("APPEAR") or 0) or far then return { own, boat } end
     local q = math.floor(T * 20) / 20
     return { own, boat,
