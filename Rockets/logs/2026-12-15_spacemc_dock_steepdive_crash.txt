@@ -1,0 +1,35 @@
+SPACEMC DOCK: CUT
+START DOCK to 1997 -58 3995: 0 blocks. Nose = body -x, inertia 4.67 24.39 25.52, mass 9.27
+engine right, steering RCS ship 20481030,128,20481032 (4 nozzles), tank top, gravity 11.00
+REFUEL: engine 1000 -> 1000 mB in 1.4 s (you can remove the refuel tank now)
+BOAT LINK: ship c2deafd6-eaf1-4f6c-8a10-f269690b67fa at 137 blocks, 0 m/s (msg 2, 0.10 s old): launching
+BOOST
+NOZZLE 1: pitch +7.47  roll -0.00  yaw -0.00 rad/s2
+NOZZLE 2: pitch -7.46  roll -0.00  yaw -0.00 rad/s2
+NOZZLE 3: pitch +0.11  roll +0.02  yaw +8.22 rad/s2
+NOZZLE 4: pitch +0.02  roll -0.03  yaw -10.22 rad/s2
+GIMBAL X: pitch -1.2  yaw +24.4 rad/s2 per unit gimbal at full throttle
+GIMBAL Y: pitch -15.0  yaw +1.5 rad/s2 per unit gimbal at full throttle
+GIMBAL steering ON (slow part), RCS fast part
+THRUST 78.7 m/s2 at full throttle (hover 0.14), height +59, climbing 15 m/s (t 4.6)
+COAST: engine off, pointing at the target (t 4.6)
+GUIDANCE: boat (t 4.7)
+CHASE: full power ram, aimed, 15 deg off, height +71.2, closest 250 (t 6.7)
+OWN RADAR has the target, 166 blocks (t 9.1)
+GUIDANCE: radar (t 9.1)
+GUIDANCE: radar (held) (t 16.6)
+GUIDANCE: boat (t 18.1)
+GUIDANCE: radar (t 24.3)
+PASSED 4.2 from your centre: turning back for another ram (t 27.3)
+GUIDANCE: radar (held) (t 27.4)
+GUIDANCE: boat (t 28.8)
+GUIDANCE: radar (t 34.3)
+PASSED 7.5 from your centre: turning back for another ram (t 40.7)
+GUIDANCE: radar (held) (t 40.8)
+GUIDANCE: boat (t 42.3)
+GUIDANCE: radar (t 45.9)
+PULL UP: falling 48 m/s at +83 (t 46.4)
+GUIDANCE: radar (held) (t 47.4)
+PASSED 5.0 from your centre: turning back for another ram (t 47.5)
+GUIDANCE: boat (t 48.8)
+CUT on the ground: lying on its side (tilt 90, 167 blocks from target)
