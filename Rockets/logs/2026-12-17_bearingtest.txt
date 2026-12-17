@@ -1,0 +1,18 @@
+BEARING TEST
+RADAR left, speed controller back
+dishCount 5, fov 90, range 320
+rotationSpeed 0, rotation 239.99755859375, running true, assembled true
+boat position {y=-59.5,x=1993.5,z=3990.5,}
+WAITING for a target ship (spinning to find it)...
+TARGET 0d518f35-f063-4a34-ad2e-d1108a55583d at 26 blocks
+PHASE 1 SPIN: 16 RPM for 4 s, then -16 RPM
+SPIN+ 16 RPM: rotation changes -11.8 per s (raw values up to 359.40)
+rotation looks like DEGREES
+SPIN- -16 RPM: rotation changes 11.8 per s (raw values up to 359.40)
+RESULT: -0.74 units of rotation per s per RPM (sign: + RPM makes rotation DECREASE)
+detections while spinning: 17 + 17, mean gap 0.24 / 0.24 s, max 0.30 / 0.30 s
+PHASE 2 HOLD: point at the last detection angle 355.80 and stay 10 s
+HOLD: 40 detections in 10 s, mean gap 0.25 s, max 0.30 s
+PHASE 3 SECTOR: sweep +-12 around the target at 8 RPM, 20 s, re-centred on each detection
+SECTOR: 74 detections in 20 s, mean gap 0.27 s, max 1.35 s
+DONE: radar back to spinning at 16 RPM. Send bearingtest.txt and bearingtest.log.

@@ -5,6 +5,14 @@ local C = {
   TV_TAU = 1.5,
   DRAW_DT = 0.25,
   GONE_T = 5,
+  DISH_PER_RPM = -0.74,
+  DISH_OFF = -3,
+  DISH_K = 3,
+  DISH_RPM_MAX = 128,
+  SEARCH_RPM = 32,
+  LOCK_LOST = 2,
+  MAX_JUMP_V = 150,
+  JUMP_MAX = 3,
 }
 
 local args = { ... }
@@ -23,6 +31,17 @@ for _, n in ipairs(peripheral.getNames()) do
   end
 end
 if not radar then print("No radar with getTracks() found.") return end
+local rsc
+for _, n in ipairs(peripheral.getNames()) do
+  for _, m in ipairs(peripheral.getMethods(n) or {}) do
+    if m == "setTargetSpeed" and not rsc then rsc = peripheral.wrap(n) end
+  end
+end
+if not radar.getRotation then rsc = nil end
+if rsc and rsc.getTargetSpeed then
+  local ok, v = pcall(rsc.getTargetSpeed)
+  if ok and tonumber(v) and tonumber(v) ~= 0 then C.SEARCH_RPM = tonumber(v) end
+end
 
 local function radarPos()
   local ok, rp = pcall(radar.getPosition)
@@ -52,8 +71,18 @@ local lock, seq, scroll, running = nil, 0, 0, true
 local status = "Click a ship to send the rocket after it."
 local myPos
 
+local dishRot, dishRpm, dishMode = nil, nil, "SPIN"
+local function setDish(rpm)
+  rpm = math.floor(rpm + 0.5)
+  if rpm ~= dishRpm then pcall(rsc.setTargetSpeed, rpm) dishRpm = rpm end
+end
 local function scan()
-  local ok, tr = pcall(radar.getTracks)
+  local ok, tr
+  if rsc then
+    parallel.waitForAll(function() ok, tr = pcall(radar.getTracks) end, function() local okr, r = pcall(radar.getRotation) dishRot = okr and tonumber(r) or nil end)
+  else
+    ok, tr = pcall(radar.getTracks)
+  end
   myPos = radarPos() or myPos
   local t = now()
   for _, k in pairs(ok and type(tr) == "table" and tr or {}) do
@@ -62,15 +91,22 @@ local function scan()
       local p, stn = v3(k.position), tonumber(k.scannedTime)
       local s = ships[id]
       if not s then
-        s = { id = id, p = p, t = t, st = stn, v = { x = 0, y = 0, z = 0 }, seen = t }
+        s = { id = id, p = p, t = t, st = stn, v = { x = 0, y = 0, z = 0 }, seen = t, bad = 0 }
         ships[id] = s
-      elseif (stn and stn ~= s.st) or (not stn and (p.x ~= s.p.x or p.y ~= s.p.y or p.z ~= s.p.z)) then
-        local dt = (stn and s.st) and (stn - s.st) / 20 or (t - s.t) / 1000
-        if dt > 0.02 then
-          local f = math.min(1, dt / C.TV_TAU)
-          s.v = { x = s.v.x + ((p.x - s.p.x) / dt - s.v.x) * f, y = s.v.y + ((p.y - s.p.y) / dt - s.v.y) * f, z = s.v.z + ((p.z - s.p.z) / dt - s.v.z) * f }
+      elseif math.abs(p.x - s.p.x) + math.abs(p.y - s.p.y) + math.abs(p.z - s.p.z) > 0.01 then
+        local dt = (t - s.t) / 1000
+        local pr = { x = s.p.x + s.v.x * dt, y = s.p.y + s.v.y * dt, z = s.p.z + s.v.z * dt }
+        if dt > 0.02 and dist(p, pr) > C.MAX_JUMP_V * dt + 3 and s.bad < C.JUMP_MAX then
+          s.bad = s.bad + 1
+        else
+          if dt > 0.02 and s.bad < C.JUMP_MAX then
+            local f = math.min(1, dt / C.TV_TAU)
+            s.v = { x = s.v.x + ((p.x - s.p.x) / dt - s.v.x) * f, y = s.v.y + ((p.y - s.p.y) / dt - s.v.y) * f, z = s.v.z + ((p.z - s.p.z) / dt - s.v.z) * f }
+          elseif s.bad >= C.JUMP_MAX then
+            s.v = { x = 0, y = 0, z = 0 }
+          end
+          s.p, s.t, s.st, s.bad = p, t, stn, 0
         end
-        s.p, s.t, s.st = p, t, stn
       end
       s.seen = t
     end
@@ -98,6 +134,23 @@ local function scan()
   if s then
     seq = seq + 1
     send({ seq = seq, t = s.t, id = s.id, p = s.p, v = s.v })
+  end
+  if rsc then
+    if s and myPos and dishRot and (t - s.t) < C.LOCK_LOST * 1000 then
+      local age = (t - s.t) / 1000
+      local q = { x = s.p.x + s.v.x * age, z = s.p.z + s.v.z * age }
+      local dx, dz = q.x - myPos.x, q.z - myPos.z
+      local want = (math.deg(math.atan2(dx, dz)) + C.DISH_OFF) % 360
+      local err = (want - dishRot + 180) % 360 - 180
+      local r2 = math.max(dx * dx + dz * dz, 1)
+      local ff = math.deg((dz * s.v.x - dx * s.v.z) / r2)
+      local rate = C.DISH_K * err + ff
+      setDish(math.max(-C.DISH_RPM_MAX, math.min(C.DISH_RPM_MAX, rate / C.DISH_PER_RPM)))
+      dishMode = "LOCK"
+    else
+      setDish(C.SEARCH_RPM)
+      dishMode = "SEARCH"
+    end
   end
 end
 
@@ -151,7 +204,7 @@ local function draw()
   if s then
     local age = (t - s.t) / 1000
     local ok = age < 2
-    at(1, H - 1, pad(string.format(" TARGET %s  %s  scan %.1fs  msg %d", s.id:sub(1, 8), ok and "SENDING" or "STALE", age, seq)), colours.black, ok and colours.lime or colours.orange)
+    at(1, H - 1, pad(string.format(" TARGET %s  %s  scan %.1fs  msg %d  %s", s.id:sub(1, 8), ok and "SENDING" or "STALE", age, seq, rsc and dishMode or "")), colours.black, ok and colours.lime or colours.orange)
   else
     at(1, H - 1, pad(" " .. status), colours.white, colours.grey)
   end
@@ -216,6 +269,7 @@ end
 
 parallel.waitForAny(radarLoop, drawLoop, input)
 unsend()
+if rsc then pcall(rsc.setTargetSpeed, C.SEARCH_RPM) end
 col(colours.white, colours.black)
 term.clear()
 term.setCursorPos(1, 1)
