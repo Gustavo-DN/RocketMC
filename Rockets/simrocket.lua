@@ -78,7 +78,7 @@ local function phys(dt)
       return
     end
   end
-  local a = math.min(1, dt / 0.23)
+  local a = math.min(1, dt / tonumber(os.getenv("GLAG") or 0.23))
   local sl = SLEW * dt
   Eng.gx = Eng.gx + math.max(-sl, math.min(sl, (q15(Eng.tx) - Eng.gx) * a))
   Eng.gy = Eng.gy + math.max(-sl, math.min(sl, (q15(Eng.ty) - Eng.gy) * a))
