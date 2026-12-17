@@ -2,7 +2,8 @@ local w = peripheral.wrap
 local eng = w("bottom")
 local side = os.getenv("SIDEWAYS") ~= nil
 local A1, A2 = side and "y" or "x", "z"
-local AM = { { [A1] = -7 }, { [A1] = 8 }, { [A1] = -2, [A2] = -6 }, { [A2] = 10 } }
+local RK = tonumber(os.getenv("RCSK") or 1)
+local AM = { { [A1] = -7 * RK }, { [A1] = 8 * RK }, { [A1] = -2 * RK, [A2] = -6 * RK }, { [A2] = 10 * RK } }
 local base = "3,5,-2"
 ship = { isOnShip = function() return true end, getGravity = function() return { x = 0, y = -(SIMG or 11), z = 0 } end }
 thrusters = {

@@ -18,6 +18,9 @@ local C = {
   NO_LIFT_T = 3,
   ID_SETTLE = 0.2,
   ID_POWER = 0.3,
+  ID_DW = 0.8,
+  ID_POWER_FIRST = 0.3,
+  ID_POWER_MIN = 0.05,
   ID_T = 0.15,
   ID_GAP = 0.25,
   ID_MIN = 0.05,
@@ -667,9 +670,18 @@ local function run()
       for i = 1, steerN do P.noz[i] = 0 end
       if not waitTurn and not gI and k >= 0 then
         if not w0 then w0 = omr end
-        if k < C.ID_T then P.noz[idI] = C.ID_POWER end
+        if not P.idPow then
+          P.idPow = idI == 1 and C.ID_POWER_FIRST or C.ID_POWER
+          for i = 1, idI - 1 do
+            local m = math.sqrt(A[i].x * A[i].x + A[i].z * A[i].z)
+            if m > 1e-6 then P.idPow = math.min(P.idPow, C.ID_DW / (m * C.ID_T)) end
+          end
+          P.idPow = math.max(P.idPow, C.ID_POWER_MIN)
+        end
+        if k < C.ID_T then P.noz[idI] = P.idPow end
         if k >= C.ID_T + C.ID_GAP then
-          local s = 1 / (C.ID_POWER * C.ID_T)
+          local s = 1 / (P.idPow * C.ID_T)
+          P.idPow = nil
           A[idI] = { x = (omr.x - w0.x) * s, y = (omr.y - w0.y) * s, z = (omr.z - w0.z) * s }
           note(string.format("NOZZLE %d: pitch %+.2f  roll %+.2f  yaw %+.2f rad/s2", idI, A[idI].x, A[idI].y, A[idI].z))
           idI, st, w0 = idI + 1, C.ID_SETTLE - 0.05, nil
