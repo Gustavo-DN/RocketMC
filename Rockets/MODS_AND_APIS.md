@@ -135,7 +135,8 @@ Notes:
 | `SpaceMC.lua` | Main rocket program. `SpaceMC DOCK [id] [ship width]`, `SpaceMC <x> <y> <z> SPLASH\|DIVE\|NET [COLD]`, `SpaceMC HOP`. |
 | `BoatRadar.lua` | Boat computer (Advanced): clickable ship list, writes `net.dock.json` for the rocket. |
 | `RadarTest.lua` | Read-only radar test (update rate, prediction error). |
-| `RCSInfo.lua`, `PeriphInfo.lua`, `ThrusterID.lua` | Read-only probes for peripherals and methods. |
+| `RCSInfo.lua`, `PeriphInfo.lua` | Read-only probes for peripherals and methods. |
+| `ThrusterID.lua` | Fires each thruster briefly (throttle 0.15) to identify it. Not read-only. |
 | `RCSTest.lua`, `RCSHop.lua`, `RCSSpeed.lua`, `RCSDeliver.lua` | RCS-only builds and tests. |
 | `Rocket.lua`, `SmallTest.lua`, `RocketLimitTest.lua` | Small single-thruster rocket. |
 | `Rocket4.lua`, `Transport.lua`, `Transport2.lua`, `TransportStartup.lua` | 4-thruster cargo rocket and its server build (password-locked). |
