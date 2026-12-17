@@ -13,6 +13,7 @@ local C = {
   LOCK_LOST = 2,
   MAX_JUMP_V = 150,
   JUMP_MAX = 3,
+  STILL_BEAM = 25,
 }
 
 local args = { ... }
@@ -107,6 +108,10 @@ local function scan()
           end
           s.p, s.t, s.st, s.bad = p, t, stn, 0
         end
+      elseif stn and stn ~= s.st and dishRot and myPos and math.abs(((math.deg(math.atan2(p.x - myPos.x, p.z - myPos.z)) + C.DISH_OFF - dishRot + 180) % 360) - 180) < C.STILL_BEAM then
+        local f = math.min(1, (t - s.t) / 1000 / C.TV_TAU)
+        s.v = { x = s.v.x * (1 - f), y = s.v.y * (1 - f), z = s.v.z * (1 - f) }
+        s.t, s.st = t, stn
       end
       s.seen = t
     end
