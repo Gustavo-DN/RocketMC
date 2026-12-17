@@ -40,6 +40,11 @@ local function tposAt(t)
   return { x = DX0 + DVX * t + WOB * math.sin(0.7 * t) + cx, y = S.y0 + DY0 + DVY * t + 0.5 * WOB * math.sin(1.3 * t), z = DZ0 + DVZ * t + WOB * math.cos(0.5 * t) + cz }
 end
 local function tpos() return tposAt(T) end
+local RVN = tonumber(os.getenv("RVN") or 3.8)
+local function tvel()
+  local a, b = tposAt(T - 0.05), tposAt(T + 0.05)
+  return { x = ((b.x - a.x) * 10 + RVN * math.sin(T * 29.3)) / 20, y = ((b.y - a.y) * 10 + RVN * math.sin(T * 31.9)) / 20, z = ((b.z - a.z) * 10 + RVN * math.sin(T * 23.7)) / 20 }
+end
 local LATCH = false
 local RR = tonumber(os.getenv("RR") or 256)
 local BOAT = os.getenv("BOAT") ~= nil
@@ -114,7 +119,7 @@ local radar = {
     if T < tonumber(os.getenv("APPEAR") or 0) or far then return { own, boat } end
     local q = math.floor(T * 20) / 20
     return { own, boat,
-             { position = { x = tp.x + RPN * math.sin(T * 37.1), y = tp.y + RPN * math.sin(T * 53.7), z = tp.z + RPN * math.sin(T * 41.3) }, velocity = { x = DVX / 20, y = DVY / 20, z = DVZ / 20 }, category = "SABLE", id = "xan-uuid", entityType = "Sable:ship" },
+             { position = { x = tp.x + RPN * math.sin(T * 37.1), y = tp.y + RPN * math.sin(T * 53.7), z = tp.z + RPN * math.sin(T * 41.3) }, velocity = tvel(), category = "SABLE", id = "xan-uuid", entityType = "Sable:ship" },
              { position = { x = 30, y = S.y0, z = -20 }, velocity = { x = 0, y = 0, z = 0 }, category = "ANIMAL", id = "sheep", entityType = "entity.minecraft.sheep" } }
   end,
   getPosition = function() return S.pos end,
