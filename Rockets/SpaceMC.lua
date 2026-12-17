@@ -362,6 +362,15 @@ local function tick()
           P.fuel = a
         end
       end
+    elseif eng.tanks then
+      fns[#fns + 1] = function()
+        local ok, c = pcall(eng.tanks)
+        if ok and type(c) == "table" then
+          local a = 0
+          for _, f in pairs(c) do a = a + (type(f) == "table" and (f.amount or 0) or 0) end
+          P.fuel = a
+        end
+      end
     end
   end
   parallel.waitForAll(unpack(fns))
