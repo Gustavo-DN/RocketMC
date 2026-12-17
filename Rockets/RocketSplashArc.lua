@@ -62,13 +62,19 @@ local SPLASH_FAST_THR = 1.0
 local SPLASH_SLOW_DIST = 300
 local SPLASH_RAMP = 0.3
 local ARC_DROP_RADIUS = 6
-local ARC_FLIP_THR = 0.06
-local ARC_DIVE_THR = 0.15
+local ARC_FLIP_THR = 0.2
+local ARC_DIVE_THR = 0.35
 local ARC_NAV = 3
 local ARC_RETRO_MIN = 2
 local ARC_RETRO_TIME = 1.0
 local ARC_RETRO_LIFT = 0.7
 local ARC_HEIGHT = 30
+local AUTH_ERR = 20
+local AUTH_THR = 0.3
+local AUTH_NOSE_Y = 0.3
+local CUT_TILT = 60
+local CUT_LOW = 15
+local CUT_T = 0.5
 local SIM_TIME = 240
 local SAVE = "rocket.target"
 local LOG = "rocket.log"
@@ -175,7 +181,6 @@ local function steer(dirW, w, u, om, dt, thr, boost, sinkFix)
   local gx = clamp(k * (KP * e.z + ATT_KI * attI.z + iz - kd * om.z), -VMAX, VMAX) * SIGN_X
   local gy = clamp(-k * (KP * e.x + ATT_KI * attI.x + ix - kd * om.x), -VMAX, VMAX) * SIGN_Y
   if SWAP then gx, gy = gy, gx end
-  engine.setVector(gx, gy)
   return gx, gy
 end
 
@@ -207,7 +212,9 @@ local function velCmd(g, vDes, vel, nose, dt, maxTilt, maxThr, capLift)
   local push = dot(nose, acc)
   if capLift and nose.y > 0.3 then push = math.min(push, math.max(acc.y, 0) / nose.y) end
   g.throttle = clamp(push / THRUST_ACC, NET_MIN_THR, maxThr or NET_MAX_THR)
-  return limitTilt(unit(acc), maxTilt)
+  local d = limitTilt(unit(acc), maxTilt)
+  if nose.y > AUTH_NOSE_Y and dot(nose, d) < math.cos(math.rad(AUTH_ERR)) then g.throttle = math.max(g.throttle, AUTH_THR) end
+  return d
 end
 
 local function diveDir(g, pos, vel, nose)
@@ -904,6 +911,20 @@ local function writeLog(tgt, r, speed, t)
   f.close()
 end
 
+local function tick(thr, gx, gy)
+  local pose, vel, om
+  local jobs = {
+    function() pose = sublevel.getLogicalPose() end,
+    function() vel = sublevel.getLinearVelocity() end,
+    function() om = sublevel.getAngularVelocity() end,
+  }
+  if thr then jobs[#jobs + 1] = function() engine.setThrustNormalized(thr) end end
+  if gx then jobs[#jobs + 1] = function() engine.setVector(gx, gy) end end
+  parallel.waitForAll(table.unpack(jobs))
+  local w, u = quat(pose.orientation)
+  return v3(pose.position), w, u, v3(vel), v3(om)
+end
+
 local function flight(tgt, pred)
   local start = state()
   local g = newGuide(start, tgt, mode, climb)
@@ -929,6 +950,7 @@ local function flight(tgt, pred)
     end
     engine.setVector(0, 0)
     engine.setThrustNormalized(g.throttle)
+    local cT, cX, cY, badT = g.throttle, 0, 0, 0
     while true do
       if fl.abort then
         if flog then flog.close() flog = nil end
@@ -937,10 +959,10 @@ local function flight(tgt, pred)
         fl.thr, fl.gx, fl.gy, fl.phase = 0, 0, 0, "ABORT"
         return
       end
+      local pos, w, u, vel, om = tick(cT, cX, cY)
       local now = os.clock()
       local dt = clamp(now - last, 0.01, 0.5)
       last = now
-      local pos, w, u, vel, om = state()
       local nose = rotate(w, u, UP)
       local dir, done = guideStep(g, pos, vel, nose, dt)
       fl.phase, fl.tmode, fl.thr = g.phase, g.tmode, g.throttle
@@ -957,6 +979,14 @@ local function flight(tgt, pred)
           now - t0, g.phase, g.throttle, len(vel), pos.y, len(sub(tgt, pos)), math.sqrt(dhx * dhx + dhz * dhz), err, fl.gx or 0, fl.gy or 0, len(om)))
         flog.flush()
         nextLog = now + 0.25
+      end
+      local low = pos.y < math.min(start.y, tgt.y) + CUT_LOW
+      if not done and low and (g.phase == "TRANSFER" or g.phase == "SINK") and nose.y < math.cos(math.rad(CUT_TILT)) then badT = badT + dt else badT = 0 end
+      if not done and badT > CUT_T then
+        g.phase, g.throttle, g.tmode = "CUT", 0, "TILT"
+        fl.phase, fl.tmode = g.phase, g.tmode
+        if flog then flog.writeLine(string.format("CUT TILT %.2f", now - t0)) end
+        done = true
       end
       if done then
         if flog then flog.close() flog = nil end
@@ -983,11 +1013,9 @@ local function flight(tgt, pred)
       if dir then
         setDir(dir, w, u, om, dt)
       else
-        engine.setVector(0, 0)
         fl.gx, fl.gy = 0, 0
       end
-      engine.setThrustNormalized(g.throttle)
-      sleep(0.05)
+      cT, cX, cY = g.throttle, fl.gx, fl.gy
     end
   end
   local function display()
