@@ -5,6 +5,33 @@ Everything here was either used in our code or measured in a real flight log.
 
 ---
 
+## 0. Read this first (for another AI helping with this project)
+- **Lua 5.1 (CC:Tweaked).** No `goto`, no integer division `//`, no `os.getenv`, no `io.stderr`. Max 200 locals per function.
+- **All tunables live in the `local C = { ... }` table** at the top of `SpaceMC.lua`. Name the exact `C.X` key when you suggest a change.
+- **Every peripheral, sublevel, `ship` or `thrusters` call in the flight loop must be inside the one `parallel.waitForAll` batch per tick.** A call added outside it costs 50 ms per call and makes the steering late.
+- **Never cut the engine in the air.** Only ground-level safety cuts exist.
+- **Reading logs:**
+  - `dist` is the distance to the launch pad in DOCK mode, not to the target. Use `rng` for the target.
+  - `PASSED x` / `IMPACT ... nose x` = distance of the nose tip from the target's **centre**, not from its hull.
+  - The closing speed in a `DOCK ON` line can be measured after an impact.
+  - When the log just stops right after `DOCK ON` / `IMPACT`, the rocket docked: joining the other ship resets the computer.
+- **Ideas already tested and rejected:** in the simulator, real flights or both, with numbers in `Rockets/CLAUDE.md`:
+  - braking to 15–40 m/s before contact;
+  - throttle cut or floor by nose alignment;
+  - an explicit lead point;
+  - DOCK_N above 6;
+  - an aT dead-zone;
+  - α-β without γ;
+  - turning the dock on 0.15–0.25 s early;
+  - PULL_TFLIP 1.0;
+  - removing the pull-up near low targets;
+  - RCS 400.
+
+  Please give new evidence from a log before suggesting these again.
+- **Values that change between builds:** thruster and nozzle strengths, gimbal map and mass are measured at every launch (`NOZZLE`, `GIMBAL`, `THRUST` lines). Don't hard-code them.
+
+---
+
 ## 1. Mods in the build
 
 | Mod | What we use it for |
