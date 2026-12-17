@@ -9,7 +9,14 @@ ship = { isOnShip = function() return true end, getGravity = function() return {
 thrusters = {
   list = function()
     local l = { { id = "0,-1,0", type = "liquid_vector_thruster", maxThrust = 470 } }
-    for i = 1, 4 do l[#l + 1] = { id = base .. "#" .. i, type = "rcs_thruster", nozzle = i, maxThrust = 120 } end
+    local tq
+    if os.getenv("APITQ") then
+      local it = sublevel.getInertiaTensor()
+      local d = { x = it[1][1] or it[1].x, y = it[2][2] or it[2].y, z = it[3][3] or it[3].z }
+      tq = {}
+      for i = 1, 4 do tq[i] = { x = (AM[i].x or 0) * d.x / 120, y = (AM[i].y or 0) * d.y / 120, z = (AM[i].z or 0) * d.z / 120 } end
+    end
+    for i = 1, 4 do l[#l + 1] = { id = base .. "#" .. i, type = "rcs_thruster", nozzle = i, maxThrust = 120, torque = tq and tq[i] } end
     return l
   end,
   setAll = function(t)
@@ -121,7 +128,7 @@ peripheral.hasType = function(n, t)
 end
 peripheral.wrap = function(n) if n == "right" then return eng end if n == "back" then return radar end return {} end
 local m = os.getenv("SMODE")
-if m == "HOP" then assert(loadfile("/home/user/RocketMC/Rockets/SpaceMC.lua"))("HOP")
-elseif m == "DOCK" then assert(loadfile("/home/user/RocketMC/Rockets/SpaceMC.lua"))("DOCK", os.getenv("DID"), os.getenv("DSIZE"))
-else assert(loadfile("/home/user/RocketMC/Rockets/SpaceMC.lua"))(tonumber(os.getenv("TX")), tonumber(os.getenv("TY") or 0), tonumber(os.getenv("TZ")), m, os.getenv("COLD") and "COLD" or nil) end
+if m == "HOP" then assert(loadfile((os.getenv("PROG") or "/home/user/RocketMC/Rockets/SpaceMC.lua")))("HOP")
+elseif m == "DOCK" then assert(loadfile((os.getenv("PROG") or "/home/user/RocketMC/Rockets/SpaceMC.lua")))("DOCK", os.getenv("DID"), os.getenv("DSIZE"))
+else assert(loadfile((os.getenv("PROG") or "/home/user/RocketMC/Rockets/SpaceMC.lua")))(tonumber(os.getenv("TX")), tonumber(os.getenv("TY") or 0), tonumber(os.getenv("TZ")), m, os.getenv("COLD") and "COLD" or nil) end
 io.stderr:write("RELEASED=" .. tostring(RELEASED) .. string.format(" MINR=%.2f %s HITS=%s ATT=%s\n", MINR, tostring(MINC), tostring(HITS), tostring(S.attached)))
