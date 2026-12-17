@@ -101,7 +101,7 @@ textutils.unserialiseJSON = function(s)
   local function nz(i, a) return a * math.sin(k * 12.9898 + i * 78.233) end
   local BPN, BVN = tonumber(os.getenv("BPN") or 0), tonumber(os.getenv("BVN") or 0)
   local pa, pb = tposAt(tb), tposAt(tb - 0.92)
-  return { seq = math.floor(T * 20), t = math.floor(tb * 1000), id = "xan-uuid", p = { x = pa.x + nz(1, BPN), y = pa.y + nz(2, BPN), z = pa.z + nz(3, BPN) }, v = { x = (pa.x - pb.x) / 0.92 + nz(4, BVN), y = (pa.y - pb.y) / 0.92 + nz(5, BVN) * 0.3, z = (pa.z - pb.z) / 0.92 + nz(6, BVN) } }
+  return { seq = math.floor(T * 20), t = math.floor(tb * 1000), id = "xan-uuid", p = { x = pa.x + nz(1, BPN) + tonumber(os.getenv("BBX") or 0), y = pa.y + nz(2, BPN), z = pa.z + nz(3, BPN) + tonumber(os.getenv("BBZ") or 0) }, v = { x = (pa.x - pb.x) / 0.92 + nz(4, BVN), y = (pa.y - pb.y) / 0.92 + nz(5, BVN) * 0.3, z = (pa.z - pb.z) / 0.92 + nz(6, BVN) } }
 end
 local radar = {
   getTracks = function()

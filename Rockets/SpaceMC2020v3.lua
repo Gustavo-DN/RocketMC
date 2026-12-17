@@ -94,7 +94,9 @@ local C = {
   PULL_NY = -0.35,
   PULL_MIN_H = 4,
   SHIP_R = 2.5,
-  RADAR_HOLD = 1.5,
+  RADAR_HOLD = 3,
+  BOAT_BIAS = true,
+  BIAS_MAX = 150,
   MISS_R = 10,
   MISS_GROW = 3,
   LATCH_LEAD = 0.12,
@@ -854,7 +856,15 @@ local function run()
         if not tgtP or src0 ~= "radar" then
           -- source switch (boat link -> own radar) or first fix: restart the alpha-beta filter on the fresh radar
           -- sample with zero residual, so a BoatRadar/plane_radar offset never reads as a velocity spike
-          if tgtP and src0 then note(string.format("FILTER RESET: %s -> radar, jump %.1f blocks (t %.1f)", src0, math.sqrt((kp.x - tgtP.x) ^ 2 + (kp.y - tgtP.y) ^ 2 + (kp.z - tgtP.z) ^ 2), T)) end
+          if tgtP and src0 then note(string.format("FILTER RESET: %s -> radar, jump %.1f blocks (dx %.0f dy %.0f dz %.0f, boat msg %.1f s old, boat speed %.0f) (t %.1f)", src0, math.sqrt((kp.x - tgtP.x) ^ 2 + (kp.y - tgtP.y) ^ 2 + (kp.z - tgtP.z) ^ 2), kp.x - tgtP.x, kp.y - tgtP.y, kp.z - tgtP.z, P.linkAge or -1, math.sqrt(dot(tgtV, tgtV)), T)) end
+          if tgtP and src0 == "boat" and C.BOAT_BIAS then
+            local bn = add(tgtP, mul(tgtV, T - tgtT))
+            local b = add(add(kp, mul(bn, -1)), P.bBias or { x = 0, y = 0, z = 0 })
+            local bm = math.sqrt(dot(b, b))
+            if bm > C.BIAS_MAX then b = mul(b, C.BIAS_MAX / bm) end
+            P.bBias = b
+            note(string.format("BOAT OFFSET now %.0f %.0f %.0f (t %.1f)", b.x, b.y, b.z, T))
+          end
           tgtP, tgtT, tgtV = kp, T, P.vRaw or { x = 0, y = 0, z = 0 }
           aT, tvPrev, tvT, src0 = { x = 0, y = 0, z = 0 }, nil, T, "radar"
         elseif (kp.x - tgtP.x) ^ 2 + (kp.y - tgtP.y) ^ 2 + (kp.z - tgtP.z) ^ 2 > 1e-8 then
@@ -885,7 +895,8 @@ local function run()
         local lm, la = readLink()
         if lm and la < C.LINK_AGE and (not tgtId or tostring(lm.id) == tgtId) then
           tgtId = tgtId or tostring(lm.id or "")
-          tgtP, tgtT = v3(lm.p), T - la
+          tgtP, tgtT = add(v3(lm.p), P.bBias or { x = 0, y = 0, z = 0 }), T - la
+          P.linkAge = la
           tgtV = v3(type(lm.v) == "table" and lm.v or { 0, 0, 0 })
           src, src0 = "boat", "boat"
         end
