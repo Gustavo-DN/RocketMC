@@ -11,7 +11,7 @@ local C = {
   KEEP = 6000,
   BOAT_KEEP = 400,
   RUNS_DIR = "runs",
-  RUNS_KB = 400,
+  RUNS_KB = 200,
 }
 
 local args = { ... }
@@ -86,7 +86,7 @@ local function resetRocket()
   if LIVE and next(trials) then
     local okD, st = pcall(os.date, "!%Y%m%d-%H%M%S")
     local stamp = okD and type(st) == "string" and st or string.format("%d", math.floor(os.epoch("utc") / 1000))
-    if not fs.exists(C.RUNS_DIR) then fs.makeDir(C.RUNS_DIR) end
+    if not fs.exists(C.RUNS_DIR) then pcall(fs.makeDir, C.RUNS_DIR) end
     if fs.exists(C.OUT) then pcall(fs.copy, C.OUT, fs.combine(C.RUNS_DIR, stamp .. "_score_run.txt")) end
   end
   R, rIdx, trials, curTrial, lastTrial, t0ms, last, doneNote = {}, 1, {}, nil, nil, nil, {}, nil
@@ -280,6 +280,7 @@ local function tableLines()
 end
 
 local function writeOut()
+  pcall(function()
   local f = io.open(DIR .. C.OUT, "w")
   if not f then return end
   f:write(string.format("SCORE (hit = true centre distance <= %.1f)\n", C.HIT_R))
@@ -287,6 +288,7 @@ local function writeOut()
   for _, l in ipairs(summary()) do f:write(l .. "\n") end
   if doneNote then f:write(doneNote .. "\n") end
   f:close()
+  end)
 end
 
 if not LIVE then
@@ -314,7 +316,7 @@ do
   if any then
     local okD, st = pcall(os.date, "!%Y%m%d-%H%M%S")
     local stamp = okD and type(st) == "string" and st or string.format("%d", math.floor(os.epoch("utc") / 1000))
-    if not fs.exists(C.RUNS_DIR) then fs.makeDir(C.RUNS_DIR) end
+    if not fs.exists(C.RUNS_DIR) then pcall(fs.makeDir, C.RUNS_DIR) end
     for _, n in ipairs({ C.LOG, C.OUT }) do
       if fs.exists(n) then pcall(fs.move, n, fs.combine(C.RUNS_DIR, stamp .. "_" .. n)) end
     end
@@ -329,6 +331,7 @@ do
   end
 end
 logF = fs.open(C.LOG, "w")
+if logF then local raw = logF; logF = { writeLine = function(s) pcall(raw.writeLine, s) end, write = function(s) pcall(raw.write, s) end, flush = function() pcall(raw.flush) end, close = function() pcall(raw.close) end } end
 logLine(string.format("EVENT SCORE start, hit radius %.1f", C.HIT_R))
 local tD, tR = newTail(C.DRONE), newTail(C.ROCKET)
 local col = out.isColour and out.isColour()

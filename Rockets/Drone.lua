@@ -21,8 +21,8 @@ local C = {
   SPIN_MAX = 3,
   LOG = "drone.log",
   RUNS_DIR = "runs",
-  RUNS_KB = 400,
-  LOG_DT = 0.1,
+  RUNS_KB = 200,
+  LOG_DT = 0.2,
   DRAW_DT = 0.25,
 }
 
@@ -165,7 +165,7 @@ do
   if any then
     local okD, st = pcall(os.date, "!%Y%m%d-%H%M%S")
     local stamp = okD and type(st) == "string" and st or string.format("%d", math.floor(os.epoch("utc") / 1000))
-    if not fs.exists(C.RUNS_DIR) then fs.makeDir(C.RUNS_DIR) end
+    if not fs.exists(C.RUNS_DIR) then pcall(fs.makeDir, C.RUNS_DIR) end
     for _, n in ipairs({ C.LOG }) do
       if fs.exists(n) then pcall(fs.move, n, fs.combine(C.RUNS_DIR, stamp .. "_" .. n)) end
     end
@@ -180,6 +180,7 @@ do
   end
 end
 local log = fs.open(C.LOG, "w")
+do local raw = log; log = { writeLine = function(s) pcall(raw.writeLine, s) end, write = function(s) pcall(raw.write, s) end, flush = function() pcall(raw.flush) end, close = function() pcall(raw.close) end } end
 log.writeLine(string.format("EVENT DRONE leg scale %.2f (legs %.0f-%.0f blocks)", SCALE, 30 * 20 * SCALE, 60 * 10 * SCALE))
 log.writeLine(string.format("EVENT DRONE start %.1f %.1f %.1f, mass %.2f, inertia %.2f %.2f %.2f, nozzles %d, force sign %d, gravity %.2f, lidar %s", pos.x, pos.y, pos.z, mass, Ixx, Iyy, Izz, #noz, sgn, C.GRAV, lidar and "yes" or "no"))
 log.writeLine("ms x y z vx vy vz seg h")
@@ -251,7 +252,7 @@ local function control()
     io(cmd)
     if t - lastLog >= C.LOG_DT * 1000 then
       lastLog = t
-      log.writeLine(string.format("%d %.2f %.2f %.2f %.2f %.2f %.2f %s %s", t, pos.x, pos.y, pos.z, vel.x, vel.y, vel.z, mode == "RUN" and SCEN[seg].name or mode, hgt and string.format("%.1f", hgt) or "-"))
+      log.writeLine(string.format("%d %.1f %.1f %.1f %.1f %.1f %.1f %s %s", t, pos.x, pos.y, pos.z, vel.x, vel.y, vel.z, mode == "RUN" and SCEN[seg].name or mode, hgt and string.format("%.1f", hgt) or "-"))
     end
   end
 end

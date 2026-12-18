@@ -69,13 +69,18 @@ local function radarPos()
 end
 
 local LINK, TMP = "net." .. C.HOST .. ".json", "net." .. C.HOST .. ".tmp"
+local diskFull = false
 local function send(msg)
-  local f = io.open(TMP, "w")
-  if not f then return end
-  f:write(textutils.serialiseJSON(msg))
-  f:close()
-  if fs.exists(LINK) then fs.delete(LINK) end
-  fs.move(TMP, LINK)
+  local ok = pcall(function()
+    local f = fs.open(TMP, "w")
+    if not f then error("open") end
+    f.write(textutils.serialiseJSON(msg))
+    f.close()
+    if fs.getSize(TMP) < 10 then error("empty") end
+    if fs.exists(LINK) then fs.delete(LINK) end
+    fs.move(TMP, LINK)
+  end)
+  diskFull = not ok
 end
 local function unsend()
   if fs.exists(LINK) then fs.delete(LINK) end
@@ -86,7 +91,8 @@ local blog, blogT = nil, 0
 do
   local ok, f = pcall(fs.open, C.BLOG, "w")
   if ok and f then
-    blog = f
+    local raw = f
+    blog = { writeLine = function(x) pcall(raw.writeLine, x) end, flush = function() pcall(raw.flush) end, close = function() pcall(raw.close) end }
     blog.writeLine("ms locked fresh_age_s dist seen_age_s seq dish rot")
   end
 end
@@ -98,9 +104,11 @@ if fs.exists(C.FRIENDS_FILE) then
   f.close()
 end
 local function saveFriends()
-  local f = fs.open(C.FRIENDS_FILE, "w")
-  for id in pairs(friends) do f.writeLine(id) end
-  f.close()
+  pcall(function()
+    local f = fs.open(C.FRIENDS_FILE, "w")
+    for id in pairs(friends) do f.writeLine(id) end
+    f.close()
+  end)
 end
 local lock, seq, scroll, running = nil, 0, 0, true
 local status = "Click a ship to send the rocket after it."
@@ -285,7 +293,9 @@ local function draw()
   if scroll > 0 then at(W, ROW0, "^", colours.yellow, colours.black) end
   if #list > rows() + scroll then at(W, ROW0 + rows() - 1, "v", colours.yellow, colours.black) end
   local s = lock and ships[lock]
-  if s then
+  if diskFull then
+    at(1, H - 1, pad(" DISK FULL: the rocket gets NO data. Delete old files!"), colours.white, colours.red)
+  elseif s then
     local age = (t - s.t) / 1000
     local ok = age < 2
     at(1, H - 1, pad(string.format(" TARGET %s  %s  scan %.1fs  msg %d  %s", s.id:sub(1, 8), ok and "SENDING" or "STALE", age, seq, rsc and dishMode or "")), colours.black, ok and colours.lime or colours.orange)

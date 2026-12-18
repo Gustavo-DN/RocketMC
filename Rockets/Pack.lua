@@ -1,7 +1,7 @@
 local C = {
   OUT = "pack.txt",
   RUNS_DIR = "runs",
-  LIMIT_KB = 600,
+  LIMIT_KB = 250,
   SPARE_KB = 20,
   EXT = { log = true, txt = true },
 }
@@ -67,4 +67,4 @@ out.writeLine("===== END =====")
 out.close()
 print(string.format("Packed %d files (%d KB) into %s. Free disk left: %s KB.", packed, math.floor(used / 1024 + 0.5), C.OUT, okF and tostring(math.floor((free - used) / 1024)) or "?"))
 if #skipped > 0 then print(string.format("Left out %d older files (size limit %d KB): %s ...", #skipped, C.LIMIT_KB, skipped[1])) end
-print("Send me " .. C.OUT .. ", then you can delete it.")
+print("Send me " .. C.OUT .. ", then DELETE it (rm " .. C.OUT .. "): it fills the disk.")
