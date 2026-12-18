@@ -322,7 +322,7 @@ do
   if any then
     local okD, st = pcall(os.date, "!%Y%m%d-%H%M%S")
     local stamp = okD and type(st) == "string" and st or string.format("%d", math.floor(os.epoch("utc") / 1000))
-    if not fs.exists(C.RUNS_DIR) then pcall(fs.makeDir, C.RUNS_DIR) end
+    if not fs.exists(C.RUNS_DIR) then fs.makeDir(C.RUNS_DIR) end
     for _, n in ipairs({ C.LOG, C.OUT }) do
       if fs.exists(n) then pcall(fs.move, n, fs.combine(C.RUNS_DIR, stamp .. "_" .. n)) end
     end
@@ -500,13 +500,11 @@ local function note(s)
   print(s)
 end
 local function save(status)
-  pcall(function()
-    local f = fs.open(C.OUT, "w")
-    if not f then return end
-    f.writeLine("SPACEMC " .. MODE .. ": " .. status)
-    for _, s in ipairs(out) do f.writeLine(s) end
-    f.close()
-  end)
+  local f = fs.open(C.OUT, "w")
+  if not f then return end
+  f.writeLine("SPACEMC " .. MODE .. ": " .. status)
+  for _, s in ipairs(out) do f.writeLine(s) end
+  f.close()
 end
 
 local function readLink()
@@ -592,8 +590,9 @@ local function run()
     end
     return x, z, C.PRED_N * h
   end
-  log = fs.open(C.LOG, "w")
-  do local raw = log; log = { writeLine = function(s) if raw then pcall(raw.writeLine, s) end end, write = function(s) if raw then pcall(raw.write, s) end end, flush = function() if raw then pcall(raw.flush) end end, close = function() if raw then pcall(raw.close) end end } end
+  local lerr
+  log, lerr = fs.open(C.LOG, "w")
+  if not log then error("Cannot create " .. C.LOG .. ": " .. tostring(lerr), 0) end
   note(string.format("START %s to %.0f %.0f %.0f: %.0f blocks. Nose = body %s, inertia %.2f %.2f %.2f, mass %.2f", MODE, TGT.x, TGT.y, TGT.z, dist0, axisName, diag[1], diag[2], diag[3], mass or 0))
   if DOCK_SIZE then note(string.format("DOCK: target ship about %.0f blocks wide, dock turns on within %.1f of its centre", DOCK_SIZE, math.max(C.SHIP_R, DOCK_SIZE / 2))) end
   note(string.format("engine %s, steering RCS %s (%d nozzles), tank %s, gravity %.2f", engName, steer.name, steerN, tostring(tankName), C.GRAV))
