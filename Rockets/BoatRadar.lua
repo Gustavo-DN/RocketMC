@@ -30,6 +30,8 @@ local C = {
   BV_TAU = 1,
   SOUND = true,
   FRIENDS_FILE = "boatradar.friends",
+  BLOG = "boatradar.log",
+  BLOG_DT = 0.5,
 }
 
 local args = { ... }
@@ -80,6 +82,14 @@ local function unsend()
 end
 
 local ships, list = {}, {}
+local blog, blogT = nil, 0
+do
+  local ok, f = pcall(fs.open, C.BLOG, "w")
+  if ok and f then
+    blog = f
+    blog.writeLine("ms locked fresh_age_s dist seen_age_s seq dish rot")
+  end
+end
 local boatV, lastMy, lastMyT = { x = 0, y = 0, z = 0 }, nil, nil
 local friends = {}
 if fs.exists(C.FRIENDS_FILE) then
@@ -198,6 +208,12 @@ local function scan()
   if s then
     seq = seq + 1
     send({ seq = seq, t = s.t, id = s.id, p = s.p, v = s.v, st = s.st })
+  end
+  if blog and t - blogT >= C.BLOG_DT * 1000 then
+    blogT = t
+    blog.writeLine(string.format("%d %s %s %s %s %d %s %s", t, s and s.id:sub(1, 8) or "-", s and string.format("%.2f", (t - s.t) / 1000) or "-",
+      (s and s.d) and string.format("%.0f", s.d) or "-", s and string.format("%.0f", (t - s.seen) / 1000) or "-", seq, dishMode, dishRot and string.format("%.0f", dishRot) or "-"))
+    blog.flush()
   end
   if rsc then
     if s and myPos and dishRot and (t - s.t) < C.LOCK_LOST * 1000 then
@@ -755,6 +771,7 @@ end
 parallel.waitForAny(radarLoop, drawLoop, input, scopeLoop)
 unsend()
 SC.close()
+if blog then blog.close() end
 if rsc then pcall(rsc.setTargetSpeed, C.SEARCH_RPM) end
 col(colours.white, colours.black)
 term.clear()

@@ -22,7 +22,7 @@ end
 local function rank(n)
   if n == "spacemc.txt" or n == "score.txt" then return 1 end
   if n == "spacemc.log" then return 2 end
-  if n == "drone.log" or n == "score.log" then return 3 end
+  if n == "drone.log" or n == "score.log" or n == "boatradar.log" then return 3 end
   return 5
 end
 table.sort(list, function(a, b)

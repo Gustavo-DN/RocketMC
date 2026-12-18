@@ -130,6 +130,7 @@ local C = {
   TOUCH_V = 1,
   LINK_FILE = "net.dock.json",
   LINK_AGE = 4,
+  LINK_NOTE_DT = 3,
   DOCK_MASS = 0.15,
   OWN_R = 8,
   WAIT_R = 256,
@@ -968,6 +969,13 @@ local function run()
       end
       if not src then
         local lm, la = readLink()
+        if lm and not (la < C.LINK_AGE and (not tgtId or tostring(lm.id) == tgtId)) and T - (P.rejT or -99) > C.LINK_NOTE_DT then
+          P.rejT = T
+          note(string.format("BOAT LINK ignored: msg %s, %.1f s old, ship %s%s (t %.1f)", tostring(lm.seq), la, tostring(lm.id):sub(1, 8), (tgtId and tostring(lm.id) ~= tgtId) and " (not the locked target)" or "", T))
+        elseif not lm and T - (P.rejT or -99) > C.LINK_NOTE_DT then
+          P.rejT = T
+          note(string.format("BOAT LINK: no %s file (t %.1f)", C.LINK_FILE, T))
+        end
         if lm and la < C.LINK_AGE and (not tgtId or tostring(lm.id) == tgtId) then
           tgtId = tgtId or tostring(lm.id or "")
           tgtP, tgtT = add(v3(lm.p), P.bBias or { x = 0, y = 0, z = 0 }), T - la
