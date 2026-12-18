@@ -71,13 +71,15 @@ local function radarPos()
 end
 
 local LINK, TMP = "net." .. C.HOST .. ".json", "net." .. C.HOST .. ".tmp"
+local sendErr
 local function send(msg)
-  local f = io.open(TMP, "w")
-  if not f then return end
+  local f, err = io.open(TMP, "w")
+  if not f then sendErr = tostring(err) return end
   f:write(textutils.serialiseJSON(msg))
   f:close()
   if fs.exists(LINK) then fs.delete(LINK) end
-  fs.move(TMP, LINK)
+  local ok, mErr = pcall(fs.move, TMP, LINK)
+  sendErr = (not ok) and tostring(mErr) or (not fs.exists(LINK) and "file missing after write" or nil)
 end
 local function unsend()
   if fs.exists(LINK) then fs.delete(LINK) end
@@ -293,7 +295,9 @@ local function draw()
   if scroll > 0 then at(W, ROW0, "^", colours.yellow, colours.black) end
   if #list > rows() + scroll then at(W, ROW0 + rows() - 1, "v", colours.yellow, colours.black) end
   local s = lock and ships[lock]
-  if s then
+  if s and sendErr then
+    at(1, H - 1, pad(" LINK WRITE FAILED: " .. sendErr), colours.white, colours.red)
+  elseif s then
     local age = (t - s.t) / 1000
     local ok = age < 2
     at(1, H - 1, pad(string.format(" TARGET %s  %s  scan %.1fs  msg %d  %s", s.id:sub(1, 8), ok and "SENDING" or "STALE", age, seq, rsc and dishMode or "")), colours.black, ok and colours.lime or colours.orange)
