@@ -145,7 +145,7 @@ local function scan()
   local s = lock and ships[lock]
   if s then
     seq = seq + 1
-    send({ seq = seq, t = s.t, id = s.id, p = s.p, v = s.v })
+    send({ seq = seq, t = s.t, id = s.id, p = s.p, v = s.v, st = s.st })
   end
   if rsc then
     if s and myPos and dishRot and (t - s.t) < C.LOCK_LOST * 1000 then
