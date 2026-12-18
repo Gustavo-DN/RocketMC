@@ -71,6 +71,11 @@ local C = {
   TEST_DY = 30,
   TEST_FUEL = 300,
   TEST_FIX_T = 1,
+  ORBIT_R = 60,
+  ORBIT_VC = 10,
+  ORBIT_ERR = 60,
+  ORBIT_T = 3,
+  ORBIT_RUNOUT = 200,
   SINK_FAST_K = 0.15,
   SINK_FAST_H = 20,
   TEST_MAX = 8,
@@ -197,6 +202,8 @@ local C = {
   MAX_DIST = 30000,
   LOG = "spacemc.log",
   OUT = "spacemc.txt",
+  RUNS_DIR = "runs",
+  RUNS_KB = 400,
   LOG_DT = 0.25,
   POP_VY = 15,
   POP_H = 6,
@@ -308,6 +315,26 @@ local NETLIKE = MODE == "NET" or MODE == "DIVE"
 local COLD = tostring(args[5] or ""):upper() == "COLD" or MODE == "DOCK"
 local TGT
 local TEST = false
+do
+  local any = false
+  for _, n in ipairs({ C.LOG, C.OUT }) do if fs.exists(n) then any = true end end
+  if any then
+    local okD, st = pcall(os.date, "!%Y%m%d-%H%M%S")
+    local stamp = okD and type(st) == "string" and st or string.format("%d", math.floor(os.epoch("utc") / 1000))
+    if not fs.exists(C.RUNS_DIR) then fs.makeDir(C.RUNS_DIR) end
+    for _, n in ipairs({ C.LOG, C.OUT }) do
+      if fs.exists(n) then pcall(fs.move, n, fs.combine(C.RUNS_DIR, stamp .. "_" .. n)) end
+    end
+    local files = fs.list(C.RUNS_DIR)
+    table.sort(files, function(a, b) return a > b end)
+    local total = 0
+    for _, f in ipairs(files) do
+      local p = fs.combine(C.RUNS_DIR, f)
+      total = total + fs.getSize(p)
+      if total > C.RUNS_KB * 1024 then fs.delete(p) end
+    end
+  end
+end
 for i = 2, #args do if tostring(args[i]):upper() == "TEST" then TEST = true end end
 local DOCK_ID = MODE == "DOCK" and args[2] and not tonumber(args[2]) and tostring(args[2]):upper() ~= "TEST" and tostring(args[2]) or nil
 local DOCK_SIZE = MODE == "DOCK" and (tonumber(args[2]) or tonumber(args[3])) or nil
@@ -1048,17 +1075,28 @@ local function run()
             end
           end
         end
-        if TEST and P.runout and not pull then
+        if emT < C.ORBIT_R and math.abs(vc) < C.ORBIT_VC and (P.err or 0) > C.ORBIT_ERR and not P.runout then P.orbT = (P.orbT or 0) + dt else P.orbT = 0 end
+        if P.orbT > C.ORBIT_T then
+          P.orbT = 0
+          note(string.format("ORBIT: circling %.0f from your centre at %.0f m/s, running out to re-attack (t %.1f)", emT, speed, T))
+          if TEST then note(string.format("TRIAL %d RESULT: miss (orbit), closest %.1f from the centre (t %.1f)", P.trial, math.min(passMin, emT), T)) end
+          P.runout = true
+        end
+        if P.runout and not pull then
           local aw = { x = me.x - pp.x, y = 0, z = me.z - pp.z }
           local am = math.sqrt(aw.x * aw.x + aw.z * aw.z)
           aw = am > 1 and mul(aw, 1 / am) or { x = 1, y = 0, z = 0 }
           local ay = clamp(C.TEST_KH * (pp.y + C.TEST_DY - me.y) - C.TEST_KVY * vel.y, -C.UP_MAX, C.UP_MAX)
           W = add(mul(aw, C.TEST_AH), { x = 0, y = C.GRAV + ay, z = 0 })
-          if emT > C.TEST_RUNOUT then
+          if emT > (TEST and C.TEST_RUNOUT or C.ORBIT_RUNOUT) then
             P.runout = false
             reAtt, passMin, dockE = false, 1000, 1000
-            P.trial = P.trial + 1
-            note(string.format("TRIAL %d: attack from %.0f blocks (t %.1f)", P.trial, emT, T))
+            if TEST then
+              P.trial = P.trial + 1
+              note(string.format("TRIAL %d: attack from %.0f blocks (t %.1f)", P.trial, emT, T))
+            else
+              note(string.format("RE-ATTACK from %.0f blocks (t %.1f)", emT, T))
+            end
           end
         end
         if passMin < C.MISS_R and emT > passMin + C.MISS_GROW and vc < 0 and not reAtt then

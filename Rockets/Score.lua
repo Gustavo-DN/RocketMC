@@ -10,6 +10,8 @@ local C = {
   LOG_DT = 0.1,
   KEEP = 6000,
   BOAT_KEEP = 400,
+  RUNS_DIR = "runs",
+  RUNS_KB = 400,
 }
 
 local args = { ... }
@@ -81,6 +83,12 @@ local function logLine(s)
 end
 
 local function resetRocket()
+  if LIVE and next(trials) then
+    local okD, st = pcall(os.date, "!%Y%m%d-%H%M%S")
+    local stamp = okD and type(st) == "string" and st or string.format("%d", math.floor(os.epoch("utc") / 1000))
+    if not fs.exists(C.RUNS_DIR) then fs.makeDir(C.RUNS_DIR) end
+    if fs.exists(C.OUT) then pcall(fs.copy, C.OUT, fs.combine(C.RUNS_DIR, stamp .. "_score_run.txt")) end
+  end
   R, rIdx, trials, curTrial, lastTrial, t0ms, last, doneNote = {}, 1, {}, nil, nil, nil, {}, nil
   logLine("EVENT rocket log restarted")
 end
@@ -300,7 +308,27 @@ if MONSIDE and peripheral.getType(MONSIDE) == "monitor" then
   out = peripheral.wrap(MONSIDE)
   pcall(out.setTextScale, 0.5)
 end
-logF = fs.open(C.LOG, "a")
+do
+  local any = false
+  for _, n in ipairs({ C.LOG, C.OUT }) do if fs.exists(n) then any = true end end
+  if any then
+    local okD, st = pcall(os.date, "!%Y%m%d-%H%M%S")
+    local stamp = okD and type(st) == "string" and st or string.format("%d", math.floor(os.epoch("utc") / 1000))
+    if not fs.exists(C.RUNS_DIR) then fs.makeDir(C.RUNS_DIR) end
+    for _, n in ipairs({ C.LOG, C.OUT }) do
+      if fs.exists(n) then pcall(fs.move, n, fs.combine(C.RUNS_DIR, stamp .. "_" .. n)) end
+    end
+    local files = fs.list(C.RUNS_DIR)
+    table.sort(files, function(a, b) return a > b end)
+    local total = 0
+    for _, f in ipairs(files) do
+      local p = fs.combine(C.RUNS_DIR, f)
+      total = total + fs.getSize(p)
+      if total > C.RUNS_KB * 1024 then fs.delete(p) end
+    end
+  end
+end
+logF = fs.open(C.LOG, "w")
 logLine(string.format("EVENT SCORE start, hit radius %.1f", C.HIT_R))
 local tD, tR = newTail(C.DRONE), newTail(C.ROCKET)
 local col = out.isColour and out.isColour()

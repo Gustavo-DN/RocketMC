@@ -20,6 +20,8 @@ local C = {
   TILT_MAX = 60,
   SPIN_MAX = 3,
   LOG = "drone.log",
+  RUNS_DIR = "runs",
+  RUNS_KB = 400,
   LOG_DT = 0.1,
   DRAW_DT = 0.25,
 }
@@ -157,6 +159,26 @@ end
 io(nil)
 local start = { x = pos.x, y = pos.y + C.HEIGHT, z = pos.z }
 local w0, u0 = w, u
+do
+  local any = false
+  for _, n in ipairs({ C.LOG }) do if fs.exists(n) then any = true end end
+  if any then
+    local okD, st = pcall(os.date, "!%Y%m%d-%H%M%S")
+    local stamp = okD and type(st) == "string" and st or string.format("%d", math.floor(os.epoch("utc") / 1000))
+    if not fs.exists(C.RUNS_DIR) then fs.makeDir(C.RUNS_DIR) end
+    for _, n in ipairs({ C.LOG }) do
+      if fs.exists(n) then pcall(fs.move, n, fs.combine(C.RUNS_DIR, stamp .. "_" .. n)) end
+    end
+    local files = fs.list(C.RUNS_DIR)
+    table.sort(files, function(a, b) return a > b end)
+    local total = 0
+    for _, f in ipairs(files) do
+      local p = fs.combine(C.RUNS_DIR, f)
+      total = total + fs.getSize(p)
+      if total > C.RUNS_KB * 1024 then fs.delete(p) end
+    end
+  end
+end
 local log = fs.open(C.LOG, "w")
 log.writeLine(string.format("EVENT DRONE leg scale %.2f (legs %.0f-%.0f blocks)", SCALE, 30 * 20 * SCALE, 60 * 10 * SCALE))
 log.writeLine(string.format("EVENT DRONE start %.1f %.1f %.1f, mass %.2f, inertia %.2f %.2f %.2f, nozzles %d, force sign %d, gravity %.2f, lidar %s", pos.x, pos.y, pos.z, mass, Ixx, Iyy, Izz, #noz, sgn, C.GRAV, lidar and "yes" or "no"))
