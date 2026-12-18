@@ -14,6 +14,9 @@ local C = {
   MAX_JUMP_V = 150,
   JUMP_MAX = 3,
   STILL_BEAM = 25,
+  SCAN_TIME = false,
+  TICK_MS = 50,
+  OFF_RELAX = 0.02,
 }
 
 local args = { ... }
@@ -69,6 +72,7 @@ local status = "Click a ship to send the rocket after it."
 local myPos
 
 local dishRot, dishRpm, dishMode = nil, nil, "SPIN"
+local offEst, offT
 local function setDish(rpm)
   rpm = math.floor(rpm + 0.5)
   if rpm ~= dishRpm then pcall(rsc.setTargetSpeed, rpm) dishRpm = rpm end
@@ -86,12 +90,19 @@ local function scan()
     if type(k) == "table" and isShip(k) then
       local id = tostring(k.id or "?")
       local p, stn = v3(k.position), tonumber(k.scannedTime)
+      local ts = t
+      if stn and C.SCAN_TIME then
+        local o = t - stn * C.TICK_MS
+        offEst = offEst and math.min(offEst + C.OFF_RELAX * math.max(t - (offT or t), 0), o) or o
+        offT = t
+        ts = math.min(t, offEst + stn * C.TICK_MS)
+      end
       local s = ships[id]
       if not s then
-        s = { id = id, p = p, t = t, st = stn, v = { x = 0, y = 0, z = 0 }, seen = t, bad = 0 }
+        s = { id = id, p = p, t = ts, st = stn, v = { x = 0, y = 0, z = 0 }, seen = t, bad = 0 }
         ships[id] = s
       elseif math.abs(p.x - s.p.x) + math.abs(p.y - s.p.y) + math.abs(p.z - s.p.z) > 0.01 then
-        local dt = (t - s.t) / 1000
+        local dt = (ts - s.t) / 1000
         local pr = { x = s.p.x + s.v.x * dt, y = s.p.y + s.v.y * dt, z = s.p.z + s.v.z * dt }
         if dt > 0.02 and dist(p, pr) > C.MAX_JUMP_V * dt + 3 and s.bad < C.JUMP_MAX then
           s.bad = s.bad + 1
@@ -102,12 +113,12 @@ local function scan()
           elseif s.bad >= C.JUMP_MAX then
             s.v = { x = 0, y = 0, z = 0 }
           end
-          s.p, s.t, s.st, s.bad = p, t, stn, 0
+          s.p, s.t, s.st, s.bad = p, ts, stn, 0
         end
       elseif stn and stn ~= s.st and dishRot and myPos and math.abs(((math.deg(math.atan2(p.x - myPos.x, p.z - myPos.z)) + C.DISH_OFF - dishRot + 180) % 360) - 180) < C.STILL_BEAM then
-        local f = math.min(1, (t - s.t) / 1000 / C.TV_TAU)
+        local f = math.min(1, (ts - s.t) / 1000 / C.TV_TAU)
         s.v = { x = s.v.x * (1 - f), y = s.v.y * (1 - f), z = s.v.z * (1 - f) }
-        s.t, s.st = t, stn
+        s.t, s.st = ts, stn
       end
       s.seen = t
     end

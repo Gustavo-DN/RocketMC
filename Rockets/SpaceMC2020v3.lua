@@ -883,7 +883,14 @@ local function run()
         if not tgtP or src0 ~= "radar" then
           -- source switch (boat link -> own radar) or first fix: restart the alpha-beta filter on the fresh radar
           -- sample with zero residual, so a BoatRadar/plane_radar offset never reads as a velocity spike
-          if tgtP and src0 then note(string.format("FILTER RESET: %s -> radar, jump %.1f blocks (dx %.0f dy %.0f dz %.0f, boat msg %.1f s old, boat speed %.0f) (t %.1f)", src0, math.sqrt((kp.x - tgtP.x) ^ 2 + (kp.y - tgtP.y) ^ 2 + (kp.z - tgtP.z) ^ 2), kp.x - tgtP.x, kp.y - tgtP.y, kp.z - tgtP.z, P.linkAge or -1, math.sqrt(dot(tgtV, tgtV)), T)) end
+          if tgtP and src0 then
+            local bx = add(tgtP, mul(tgtV, T - tgtT))
+            local jv = add(kp, mul(bx, -1))
+            local spd = math.sqrt(dot(tgtV, tgtV))
+            local al = spd > 1 and dot(jv, tgtV) / spd or 0
+            local cr = math.sqrt(math.max(dot(jv, jv) - al * al, 0))
+            note(string.format("FILTER RESET: %s -> radar, jump %.1f blocks (dx %.0f dy %.0f dz %.0f, along %+.1f = %+.2f s, across %.1f, boat msg %.1f s old, boat speed %.0f) (t %.1f)", src0, math.sqrt(dot(jv, jv)), jv.x, jv.y, jv.z, al, spd > 1 and al / spd or 0, cr, P.linkAge or -1, spd, T))
+          end
           if tgtP and src0 == "boat" and C.BOAT_BIAS then
             local bn = add(tgtP, mul(tgtV, T - tgtT))
             local b = add(add(kp, mul(bn, -1)), P.bBias or { x = 0, y = 0, z = 0 })
