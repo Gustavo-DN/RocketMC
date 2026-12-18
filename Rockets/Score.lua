@@ -331,7 +331,7 @@ do
   end
 end
 logF = fs.open(C.LOG, "w")
-if logF then local raw = logF; logF = { writeLine = function(s) pcall(raw.writeLine, s) end, write = function(s) pcall(raw.write, s) end, flush = function() pcall(raw.flush) end, close = function() pcall(raw.close) end } end
+do local raw = logF; logF = { writeLine = function(s) if raw then pcall(raw.writeLine, s) end end, write = function(s) if raw then pcall(raw.write, s) end end, flush = function() if raw then pcall(raw.flush) end end, close = function() if raw then pcall(raw.close) end end } end
 logLine(string.format("EVENT SCORE start, hit radius %.1f", C.HIT_R))
 local tD, tR = newTail(C.DRONE), newTail(C.ROCKET)
 local col = out.isColour and out.isColour()

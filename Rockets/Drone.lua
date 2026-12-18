@@ -180,7 +180,7 @@ do
   end
 end
 local log = fs.open(C.LOG, "w")
-do local raw = log; log = { writeLine = function(s) pcall(raw.writeLine, s) end, write = function(s) pcall(raw.write, s) end, flush = function() pcall(raw.flush) end, close = function() pcall(raw.close) end } end
+do local raw = log; log = { writeLine = function(s) if raw then pcall(raw.writeLine, s) end end, write = function(s) if raw then pcall(raw.write, s) end end, flush = function() if raw then pcall(raw.flush) end end, close = function() if raw then pcall(raw.close) end end } end
 log.writeLine(string.format("EVENT DRONE leg scale %.2f (legs %.0f-%.0f blocks)", SCALE, 30 * 20 * SCALE, 60 * 10 * SCALE))
 log.writeLine(string.format("EVENT DRONE start %.1f %.1f %.1f, mass %.2f, inertia %.2f %.2f %.2f, nozzles %d, force sign %d, gravity %.2f, lidar %s", pos.x, pos.y, pos.z, mass, Ixx, Iyy, Izz, #noz, sgn, C.GRAV, lidar and "yes" or "no"))
 log.writeLine("ms x y z vx vy vz seg h")
