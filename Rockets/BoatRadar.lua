@@ -10,7 +10,7 @@ local C = {
   DISH_K = 3,
   DISH_RPM_MAX = 128,
   SEARCH_RPM = 256,
-  LOCK_LOST = 2,
+  LOCK_LOST = 5,
   MAX_JUMP_V = 150,
   JUMP_MAX = 3,
   STILL_BEAM = 25,
@@ -152,8 +152,6 @@ local function scan()
           if dt > 0.02 and s.bad < C.JUMP_MAX then
             local f = math.min(1, dt / C.TV_TAU)
             s.v = { x = s.v.x + ((p.x - s.p.x) / dt - s.v.x) * f, y = s.v.y + ((p.y - s.p.y) / dt - s.v.y) * f, z = s.v.z + ((p.z - s.p.z) / dt - s.v.z) * f }
-          elseif s.bad >= C.JUMP_MAX then
-            s.v = { x = 0, y = 0, z = 0 }
           end
           s.p, s.t, s.st, s.bad = p, ts, stn, 0
         end
@@ -216,7 +214,7 @@ local function scan()
     blog.flush()
   end
   if rsc then
-    if s and myPos and dishRot and (t - s.t) < C.LOCK_LOST * 1000 then
+    if s and myPos and dishRot and (t - math.max(s.t, s.seen)) < C.LOCK_LOST * 1000 then
       local age = (t - s.t) / 1000
       local q = { x = s.p.x + s.v.x * age, z = s.p.z + s.v.z * age }
       local dx, dz = q.x - myPos.x, q.z - myPos.z

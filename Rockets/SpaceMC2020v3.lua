@@ -98,6 +98,7 @@ local C = {
   ALIGN_THR = 0.45,
   RUN_LATCH_T = 0.2,
   RUN_LATCH_R = 1.5,
+  LATCH_CPA_M = 3,
   RUN_PULL_R = 140,
   RUN_PULL_ERR = 40,
   RUN_PULL_PAD = 2,
@@ -120,7 +121,7 @@ local C = {
   PULL_MIN_H = 4,
   SHIP_R = 2.5,
   RADAR_HOLD = 0.3,
-  BOAT_BIAS = true,
+  BOAT_BIAS = false,
   BIAS_MAX = 150,
   MISS_R = 10,
   MISS_GROW = 3,
@@ -666,7 +667,7 @@ local function run()
       end
       sleep(C.WAIT_DT)
     end
-    for i = C.DOCK_COUNT, 1, -1 do
+    for i = TEST and 0 or C.DOCK_COUNT, 1, -1 do
       if abort then save("CANCELLED") return end
       print("DOCK launch in " .. i .. " (Backspace cancels)") sleep(1)
     end
@@ -1118,10 +1119,11 @@ local function run()
         passMin = math.min(passMin, emT)
         if emT > C.MISS_R + C.MISS_GROW and vc > 0 then reAtt, passMin = false, 1000 end
         local rv2 = dot(rv, rv)
-        local tca = rv2 > 1e-6 and clamp(dot(eT, rv) / rv2, 0, C.LATCH_LEAD) or 0
+        local tca = rv2 > 1e-6 and clamp(dot(eT, rv) / rv2, 0, math.max(C.LATCH_LEAD, C.RUN_LATCH_T)) or 0
         local cpa = add(eT, mul(rv, -tca))
         local dockR = DOCK_SIZE and math.max(C.SHIP_R, DOCK_SIZE / 2) or C.SHIP_R
-        local near = emT <= dockR + C.RUN_LATCH_R or (vc > 1 and emT / vc <= C.RUN_LATCH_T)
+        local cpaD = math.sqrt(dot(cpa, cpa))
+        local near = emT <= dockR + C.RUN_LATCH_R or (vc > 1 and emT / vc <= C.RUN_LATCH_T and cpaD <= dockR + C.RUN_LATCH_R + C.LATCH_CPA_M)
         lastEm = emT
         if emT < C.LATCH_HIT_R and preSpeed and preSpeed - speed > C.IMPACT_DV then
           latchHold = C.LATCH_HOLD
@@ -1497,6 +1499,8 @@ if not ok then
   save("ERROR")
   if pos and P.thr > 0 then
     P.thr = clamp(P.thr, 0.05, 0.3)
+    P.gx, P.gy, P.eX, P.eY = 0, 0, 0, 0
+    for i = 1, #P.noz do P.noz[i] = 0 end
     pcall(tick)
     print("Engine left on low. Take over manually.")
   else
