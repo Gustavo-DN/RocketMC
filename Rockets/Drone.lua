@@ -20,6 +20,8 @@ local C = {
   TILT_MAX = 60,
   SPIN_MAX = 3,
   LOG = "drone.log",
+  OLD = "drone.old.log",
+  LOG_KB = 80,
   RUNS_DIR = "runs",
   RUNS_KB = 200,
   LOG_DT = 0.2,
@@ -179,8 +181,8 @@ do
     end
   end
 end
-local log, lerr = fs.open(C.LOG, "w")
-if not log then error("Cannot create " .. C.LOG .. ": " .. tostring(lerr), 0) end
+local log = fs.open(C.LOG, "w") or { writeLine = function() end, write = function() end, flush = function() end, close = function() end }
+local logBytes = 0
 log.writeLine(string.format("EVENT DRONE leg scale %.2f (legs %.0f-%.0f blocks)", SCALE, 30 * 20 * SCALE, 60 * 10 * SCALE))
 log.writeLine(string.format("EVENT DRONE start %.1f %.1f %.1f, mass %.2f, inertia %.2f %.2f %.2f, nozzles %d, force sign %d, gravity %.2f, lidar %s", pos.x, pos.y, pos.z, mass, Ixx, Iyy, Izz, #noz, sgn, C.GRAV, lidar and "yes" or "no"))
 log.writeLine("ms x y z vx vy vz seg h")
@@ -252,7 +254,17 @@ local function control()
     io(cmd)
     if t - lastLog >= C.LOG_DT * 1000 then
       lastLog = t
-      log.writeLine(string.format("%d %.1f %.1f %.1f %.1f %.1f %.1f %s %s", t, pos.x, pos.y, pos.z, vel.x, vel.y, vel.z, mode == "RUN" and SCEN[seg].name or mode, hgt and string.format("%.1f", hgt) or "-"))
+      local row = string.format("%d %.1f %.1f %.1f %.1f %.1f %.1f %s %s", t, pos.x, pos.y, pos.z, vel.x, vel.y, vel.z, mode == "RUN" and SCEN[seg].name or mode, hgt and string.format("%.1f", hgt) or "-")
+      log.writeLine(row)
+      logBytes = logBytes + #row + 1
+      if logBytes > C.LOG_KB * 1024 then
+        log.close()
+        if fs.exists(C.OLD) then fs.delete(C.OLD) end
+        fs.move(C.LOG, C.OLD)
+        log = fs.open(C.LOG, "w") or { writeLine = function() end, write = function() end, flush = function() end, close = function() end }
+        log.writeLine("ms x y z vx vy vz seg h")
+        logBytes = 0
+      end
     end
   end
 end

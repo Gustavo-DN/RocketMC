@@ -5,6 +5,9 @@ local C = {
   LOG = "score.log",
   OUT = "score.txt",
   HIT_R = 5,
+  LOG_KB = 60,
+  OLD = "score.old.log",
+  DRONE_OLD = "drone.old.log",
   AFTER_T = 1,
   DT = 0.2,
   LOG_DT = 0.1,
@@ -78,8 +81,19 @@ local function droneAt(ms)
   }
 end
 
+local logBytes = 0
 local function logLine(s)
-  if logF then logF.writeLine(s) logF.flush() end
+  if not logF then return end
+  logF.writeLine(s)
+  logF.flush()
+  logBytes = logBytes + #s + 1
+  if LIVE and logBytes > C.LOG_KB * 1024 then
+    logF.close()
+    if fs.exists(C.OLD) then fs.delete(C.OLD) end
+    fs.move(C.LOG, C.OLD)
+    logF = fs.open(C.LOG, "w") or { writeLine = function() end, write = function() end, flush = function() end, close = function() end }
+    logBytes = 0
+  end
 end
 
 local function resetRocket()
@@ -290,6 +304,7 @@ local function writeOut()
 end
 
 if not LIVE then
+  readNew(newTail(C.DRONE_OLD), onDrone)
   readNew(newTail(C.DRONE), onDrone)
   readNew(newTail(C.ROCKET), onRocket)
   processRocket()
@@ -328,9 +343,7 @@ do
     end
   end
 end
-local lerr
-logF, lerr = fs.open(C.LOG, "w")
-if not logF then error("Cannot create " .. C.LOG .. ": " .. tostring(lerr), 0) end
+logF = fs.open(C.LOG, "w") or { writeLine = function() end, write = function() end, flush = function() end, close = function() end }
 logLine(string.format("EVENT SCORE start, hit radius %.1f", C.HIT_R))
 local tD, tR = newTail(C.DRONE), newTail(C.ROCKET)
 local col = out.isColour and out.isColour()
@@ -345,7 +358,7 @@ local function loop()
   local lastDone = 0
   while running do
     readNew(tD, onDrone)
-    if tD.reset then D, tD.reset = {}, false end
+    if tD.reset then tD.reset = false end
     readNew(tR, onRocket)
     if tR.reset then tR.reset = false resetRocket() tR.off = 0 readNew(tR, onRocket) end
     processRocket()
