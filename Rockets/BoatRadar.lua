@@ -32,6 +32,8 @@ local C = {
   FRIENDS_FILE = "boatradar.friends",
   BLOG = "boatradar.log",
   BLOG_DT = 0.5,
+  BLOG_KB = 40,
+  BLOG_OLD = "boatradar.old.log",
 }
 
 local args = { ... }
@@ -82,7 +84,7 @@ local function unsend()
 end
 
 local ships, list = {}, {}
-local blog, blogT = nil, 0
+local blog, blogT, blogBytes = nil, 0, 0
 do
   local ok, f = pcall(fs.open, C.BLOG, "w")
   if ok and f then
@@ -212,6 +214,14 @@ local function scan()
     blog.writeLine(string.format("%d %s %s %s %s %d %s %s", t, s and s.id:sub(1, 8) or "-", s and string.format("%.2f", (t - s.t) / 1000) or "-",
       (s and s.d) and string.format("%.0f", s.d) or "-", s and string.format("%.0f", (t - s.seen) / 1000) or "-", seq, dishMode, dishRot and string.format("%.0f", dishRot) or "-"))
     blog.flush()
+    blogBytes = blogBytes + 60
+    if blogBytes > C.BLOG_KB * 1024 then
+      blog.close()
+      if fs.exists(C.BLOG_OLD) then fs.delete(C.BLOG_OLD) end
+      fs.move(C.BLOG, C.BLOG_OLD)
+      blog = fs.open(C.BLOG, "w")
+      blogBytes = 0
+    end
   end
   if rsc then
     if s and myPos and dishRot and (t - math.max(s.t, s.seen)) < C.LOCK_LOST * 1000 then
