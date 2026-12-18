@@ -1,0 +1,6 @@
+SCORE (hit = true centre distance <= 5.0)
+ #  TRUE  SAID  SPEED  REL V  RADAR@  RESULT
+ 1   8.6   1.8    129     93     237  MISS
+ 2  13.0   9.9     75     65     184  MISS
+HITS 0/2 (0%)  FIRST PASS MISS  MEDIAN 8.6
+BOAT rms 2.8, mean lag 0.10 s (429 samples)

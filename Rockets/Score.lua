@@ -5,6 +5,7 @@ local C = {
   LOG = "score.log",
   OUT = "score.txt",
   HIT_R = 5,
+  AFTER_T = 1,
   DT = 0.2,
   LOG_DT = 0.1,
   KEEP = 6000,
@@ -50,7 +51,7 @@ end
 
 local D = {}
 local R, rIdx = {}, 1
-local trials, curTrial = {}, nil
+local trials, curTrial, lastTrial = {}, nil, nil
 local t0ms
 local last = {}
 local boatQ, boatSeq = {}, nil
@@ -80,7 +81,7 @@ local function logLine(s)
 end
 
 local function resetRocket()
-  R, rIdx, trials, curTrial, t0ms, last, doneNote = {}, 1, {}, nil, nil, {}, nil
+  R, rIdx, trials, curTrial, lastTrial, t0ms, last, doneNote = {}, 1, {}, nil, nil, nil, {}, nil
   logLine("EVENT rocket log restarted")
 end
 
@@ -115,13 +116,14 @@ local function onRocket(line)
     local n = num(e:match("^TRIAL (%d+): attack"))
     if n then startTrial(n, T or 0) end
     local rn, how = e:match("^TRIAL (%d+) RESULT: (%a+)")
+    if not rn then rn, how = e:match("^TRIAL (%d+) RESULT corrected: (%a+)") end
     rn = num(rn)
     if rn and trials[rn] then
       local tr = trials[rn]
       tr.resultT = T
       tr.claimHit = how == "HIT"
       tr.claim = num(e:match("closest ([%d%.]+)")) or num(e:match("nose ([%d%.]+)"))
-      if tr == curTrial then curTrial = nil end
+      if tr == curTrial then curTrial = nil lastTrial = tr end
     end
     if curTrial and e:match("^GUIDANCE: radar %(t") and not curTrial.radarT then curTrial.radarT = T end
     if curTrial and e:match("DOCK ON") and not curTrial.onT then
@@ -135,7 +137,9 @@ local function onRocket(line)
   for w in line:gmatch("%S+") do a[#a + 1] = w end
   local T = num(a[1])
   if not T or #a < 21 then return end
-  R[#R + 1] = { T = T, stage = a[2], thr = num(a[3]), speed = num(a[13]), x = num(a[15]), y = num(a[16]), z = num(a[17]), rng = num(a[20]), trial = curTrial }
+  local tr = curTrial
+  if not tr and lastTrial and lastTrial.resultT and T <= lastTrial.resultT + C.AFTER_T then tr = lastTrial end
+  R[#R + 1] = { T = T, stage = a[2], thr = num(a[3]), speed = num(a[13]), x = num(a[15]), y = num(a[16]), z = num(a[17]), rng = num(a[20]), trial = tr }
   rocketStage = a[2]
 end
 
@@ -182,7 +186,7 @@ local function processRocket()
     R, rIdx = keep, 1
   end
   for _, tr in pairs(trials) do
-    if tr.resultT and not tr.done and last.T and last.T >= tr.resultT then
+    if tr.resultT and not tr.done and last.T and last.T >= tr.resultT + C.AFTER_T then
       tr.done = true
       tr.hit = tr.min <= C.HIT_R
       logLine(string.format("TRIAL %d: true closest %.1f (centres) at t %.1f, %s, speed %.0f, relative %.0f m/s, dy %+.1f, rocket said %s %.1f, own radar from %s blocks", tr.n, tr.min, tr.minT or -1,

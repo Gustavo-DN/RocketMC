@@ -69,7 +69,10 @@ local C = {
   TEST_KH = 0.3,
   TEST_KVY = 0.8,
   TEST_DY = 30,
-  TEST_FUEL = 250,
+  TEST_FUEL = 300,
+  TEST_FIX_T = 1,
+  SINK_FAST_K = 0.15,
+  SINK_FAST_H = 20,
   TEST_MAX = 8,
   TEST_FINE_R = 400,
   TEST_LOG_DT = 0.05,
@@ -1063,7 +1066,7 @@ local function run()
           reAtt = true
           if TEST and not P.runout then
             note(string.format("TRIAL %d RESULT: miss, closest %.1f from the centre (t %.1f)", P.trial, passMin, T))
-            P.runout = true
+            P.runout, P.missT = true, T
           end
         end
         passMin = math.min(passMin, emT)
@@ -1080,6 +1083,9 @@ local function run()
           if TEST and not P.runout then
             note(string.format("TRIAL %d RESULT: HIT at %.0f m/s, nose %.1f from the centre (t %.1f)", P.trial, preSpeed, emT, T))
             P.runout = true
+          elseif TEST and P.missT and T - P.missT <= C.TEST_FIX_T then
+            note(string.format("TRIAL %d RESULT corrected: HIT at %.0f m/s, nose %.1f from the centre (t %.1f)", P.trial, preSpeed, emT, T))
+            P.missT = nil
           end
         end
         if emT < C.LATCH_HIT_R and rvm < C.TOUCH_V then latchHold = math.max(latchHold, 0.5) end
@@ -1317,6 +1323,7 @@ local function run()
       if stage == "SINK" then
         if MODE == "ABORT" then hold = { x = pos.x - vel.x, z = pos.z - vel.z } end
         vyT = -C.SINK_V
+        if MODE == "ABORT" then vyT = -clamp(C.SINK_FAST_K * (h - C.SINK_FAST_H), C.SINK_V, C.DESC_FAST) end
         if st > 2 and math.abs(vel.y) < 0.3 and vh < 0.5 then landT = landT + dt else landT = 0 end
         if landT > C.LAND_T then
           allOff()
