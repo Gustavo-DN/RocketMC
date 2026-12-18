@@ -66,6 +66,7 @@ local C = {
   ICPT = true,
   ICPT_K = 0.55,
   ICPT_TMAX = 60,
+  ICPT_BACK = 0.2,
   ICPT_HOLD = 0,
   ICPT_VK = 30,
   ICPT_KMIN = 0.1,
@@ -1015,6 +1016,8 @@ local function run()
               P.kC = P.kC + (clamp(kNow, 0, 2) - P.kC) * math.min(1, dt / C.KE_TAU)
             end
             local tI, u = intercept(add(pp, mul(tip, -1)), vF, vel, Aav, clamp(P.kC, C.ICPT_KMIN, C.ICPT_KMAX))
+            local Lc = unit(add(pp, mul(tip, -1)))
+            if tI and dot(u, Lc) < C.ICPT_BACK and dot(add(vel, mul(vF, -1)), Lc) > 0 then tI = nil end
             if tI then
               P.icU = u
               ug = dot(u, gv)
