@@ -40,14 +40,40 @@ local SCEN = {
   { name = "SPEEDUP", t = 10, ramp = { 0, 0, 1 }, v0 = 10, v1 = 75 },
   { name = "BACK",    t = 12, go = { 0, 0, 0 } },
   { name = "CIRCLE",  t = 19, circle = 150, speed = 50 },
+  { name = "SQUARE",  t = 24, leg = 6, zig = { { 40, 0, 0 }, { 0, 0, -40 }, { -40, 0, 0 }, { 0, 0, 40 } } },
   { name = "RETURN",  t = 15, go = { 0, 0, 0 } },
 }
 
 local args = { ... }
-if tonumber(args[1]) then C.HEIGHT = tonumber(args[1]) end
-local SCALE = math.max(0.2, math.min(10, tonumber(args[2]) or 1))
+local nums, pick = {}, {}
+for _, a in ipairs(args) do
+  if tonumber(a) then nums[#nums + 1] = tonumber(a)
+  else for w in string.gmatch(string.upper(a), "[^,%s]+") do pick[#pick + 1] = w end end
+end
+if nums[1] then C.HEIGHT = nums[1] end
+local SCALE = math.max(0.2, math.min(10, nums[2] or 1))
+local LOOP1 = 1
+if #pick > 0 then
+  local byName, names = {}, {}
+  for _, sg in ipairs(SCEN) do byName[sg.name] = sg names[#names + 1] = sg.name end
+  local list, needBack = { byName.CLIMB }, false
+  for _, w in ipairs(pick) do
+    local sg = byName[w]
+    if not sg then
+      print("Unknown scenario " .. w .. ". Choose from: " .. table.concat(names, " "))
+      print("Example: Drone 120 1 CIRCLE   or   Drone 120 1 EAST30,WEST30")
+      return
+    end
+    if sg.name ~= "CLIMB" then list[#list + 1] = sg end
+    if sg.v or sg.ramp then needBack = true end
+  end
+  if #list == 2 and (list[2].circle or list[2].zig or list[2].name == "HOLD") then list[2].t = math.huge end
+  if needBack and list[#list].name ~= "BACK" and list[#list].name ~= "RETURN" then list[#list + 1] = byName.BACK end
+  SCEN, LOOP1 = list, 2
+end
 for _, sg in ipairs(SCEN) do
-  if sg.v or sg.ramp or sg.circle then sg.t = sg.t * SCALE end
+  if (sg.v or sg.ramp or sg.circle) and sg.t < math.huge then sg.t = sg.t * SCALE end
+  if sg.zig then sg.leg = sg.leg * SCALE if sg.t < math.huge then sg.t = sg.t * SCALE end end
   if sg.go and (sg.name == "BACK" or sg.name == "RETURN") then sg.t = sg.t * math.max(1, SCALE) end
 end
 
@@ -206,6 +232,8 @@ local function segVel(s, tIn)
     local tan = { x = -math.sin(circA) * s.speed, y = 0, z = math.cos(circA) * s.speed }
     local want = { x = circC.x + s.circle * math.cos(circA), y = circC.y, z = circC.z + s.circle * math.sin(circA) }
     return add(tan, mul(sub(want, pos), C.KP_POS))
+  elseif s.zig then
+    return v3(s.zig[math.floor(tIn / s.leg) % #s.zig + 1])
   end
   return { x = 0, y = 0, z = 0 }
 end
@@ -222,7 +250,7 @@ local function control()
       vDes = segVel(s, segT)
       if segT >= s.t then
         seg, segT, circC = seg + 1, 0, nil
-        if seg > #SCEN then seg, loopN = 1, loopN + 1 end
+        if seg > #SCEN then seg, loopN = LOOP1, loopN + 1 end
         log.writeLine("EVENT segment " .. SCEN[seg].name .. " (loop " .. loopN .. ")")
       end
     elseif mode == "HOLD" then
