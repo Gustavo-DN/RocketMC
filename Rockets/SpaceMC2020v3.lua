@@ -62,7 +62,7 @@ local C = {
   LEAD_TMIN = 0.05,
   LEAD_VMIN = 35,
   LEAD_SMIN = 45,
-  VMAX_CHASE = 80,
+  VMAX_CHASE = 250,
   LAT_K = 1.5,
   PAR_K = 1.0,
   PAR_MIN = 8,
@@ -973,8 +973,11 @@ local function run()
           local aperp = mul(vperp, -kl)
           local apm = math.sqrt(dot(aperp, aperp))
           if apm > 0.9 * tacc then aperp = mul(aperp, 0.9 * tacc / apm) end
-          local apar = clamp(C.PAR_K * (C.VMAX_CHASE - vpar), C.PAR_MIN, C.TPN_CLOSE)
-          W = add(add(mul(Lt, apar), aperp), { x = 0, y = C.GRAV, z = 0 })
+          local W0 = add(aperp, { x = 0, y = C.GRAV, z = 0 })
+          local b0 = dot(W0, Lt)
+          local apar = math.max(-b0 + math.sqrt(math.max(tacc * tacc - dot(W0, W0) + b0 * b0, 0)), C.PAR_MIN)
+          if vpar > C.VMAX_CHASE then apar = clamp(C.PAR_K * (C.VMAX_CHASE - vpar), C.PAR_MIN, C.TPN_CLOSE) end
+          W = add(mul(Lt, apar), W0)
         end
         if passMin < C.MISS_R and emT > passMin + C.MISS_GROW and vc < 0 and not reAtt then
           note(string.format("PASSED %.1f from your centre: turning back for another ram (t %.1f)", passMin, T))
