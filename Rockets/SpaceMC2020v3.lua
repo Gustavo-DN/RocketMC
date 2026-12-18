@@ -63,6 +63,13 @@ local C = {
   LEAD_VMIN = 35,
   LEAD_SMIN = 45,
   VMAX_CHASE = 250,
+  ICPT = true,
+  ICPT_K = 0.55,
+  ICPT_TMAX = 60,
+  ICPT_HOLD = 0,
+  ICPT_VK = 30,
+  ICPT_KMIN = 0.1,
+  ICPT_KMAX = 1.5,
   LAT_K = 1.5,
   PAR_K = 1.0,
   PAR_MIN = 8,
@@ -94,7 +101,7 @@ local C = {
   PULL_NY = -0.35,
   PULL_MIN_H = 4,
   SHIP_R = 2.5,
-  RADAR_HOLD = 3,
+  RADAR_HOLD = 0.3,
   BOAT_BIAS = true,
   BIAS_MAX = 150,
   MISS_R = 10,
@@ -261,6 +268,25 @@ local function predictFuturePosition(pT, vT, from, vMe)
   return aim
 end
 
+local function intercept(Pd, vT, vMe, A, k)
+  local function miss(t)
+    local f1 = k > 1e-3 and (1 - math.exp(-k * t)) / k or t
+    local f2 = k > 1e-3 and (t - f1) / k or 0.5 * t * t
+    local q = add(add(Pd, mul(vT, t)), mul(vMe, -f1))
+    return math.sqrt(dot(q, q)) - A * f2, q
+  end
+  if miss(C.ICPT_TMAX) > 0 then return nil end
+  local lo, hi = 0, C.ICPT_TMAX
+  for _ = 1, 30 do
+    local mid = 0.5 * (lo + hi)
+    if miss(mid) > 0 then lo = mid else hi = mid end
+  end
+  local _, q = miss(hi)
+  local qm = math.sqrt(dot(q, q))
+  if qm < 1e-6 then return nil end
+  return hi, mul(q, 1 / qm)
+end
+
 local args = { ... }
 if type(args[1]) == "table" then args = {} end
 local MODE = tostring(args[4] or args[1] or ""):upper()
@@ -345,7 +371,7 @@ end
 if MODE == "DOCK" and not radar then print("DOCK needs a radar (getTracks) next to the computer.") return end
 if not steer then print("No multi-nozzle RCS found (steering), not even through the ship API.") return end
 
-local P = { thr = 0, eT = 0, gx = 0, gy = 0, eX = 0, eY = 0, noz = {}, fuel = nil, nextFuel = 0, latch = false }
+local P = { kC = 0.55, thr = 0, eT = 0, gx = 0, gy = 0, eX = 0, eY = 0, noz = {}, fuel = nil, nextFuel = 0, latch = false }
 for i = 1, steerN do P.noz[i] = 0 end
 local pos, w, u, vel, om, loopMs
 local function tick()
@@ -978,9 +1004,28 @@ local function run()
           local apar = math.max(-b0 + math.sqrt(math.max(tacc * tacc - dot(W0, W0) + b0 * b0, 0)), C.PAR_MIN)
           if vpar > C.VMAX_CHASE then apar = clamp(C.PAR_K * (C.VMAX_CHASE - vpar), C.PAR_MIN, C.TPN_CLOSE) end
           W = add(mul(Lt, apar), W0)
+          if C.ICPT then
+            local gv = { x = 0, y = C.GRAV, z = 0 }
+            local uP = P.icU or Lt
+            local ug = dot(uP, gv)
+            local Aav = -ug + math.sqrt(math.max(tacc * tacc - C.GRAV * C.GRAV + ug * ug, 1))
+            if preSpeed and speed > C.ICPT_VK and dt > 0.02 then
+              local vu = mul(vel, 1 / speed)
+              local kNow = (P.thr * tacc * dot(nose, vu) - C.GRAV * vu.y - (speed - preSpeed) / dt) / speed
+              P.kC = P.kC + (clamp(kNow, 0, 2) - P.kC) * math.min(1, dt / C.KE_TAU)
+            end
+            local tI, u = intercept(add(pp, mul(tip, -1)), vF, vel, Aav, clamp(P.kC, C.ICPT_KMIN, C.ICPT_KMAX))
+            if tI then
+              P.icU = u
+              ug = dot(u, gv)
+              Aav = -ug + math.sqrt(math.max(tacc * tacc - C.GRAV * C.GRAV + ug * ug, 1))
+              W = add(mul(u, Aav), gv)
+              if tI < C.ICPT_HOLD and P.Wh then W = P.Wh else P.Wh = W end
+            end
+          end
         end
         if passMin < C.MISS_R and emT > passMin + C.MISS_GROW and vc < 0 and not reAtt then
-          note(string.format("PASSED %.1f from your centre: turning back for another ram (t %.1f)", passMin, T))
+          note(string.format("PASSED %.1f from your centre: turning back for another ram, drag %.2f (t %.1f)", passMin, P.kC, T))
           reAtt = true
         end
         passMin = math.min(passMin, emT)
@@ -997,7 +1042,7 @@ local function run()
         end
         if emT < C.LATCH_HIT_R and rvm < C.TOUCH_V then latchHold = math.max(latchHold, 0.5) end
         if latchHold > 0 then near, latchHold = true, latchHold - dt end
-        if near and not P.latch then note(string.format("DOCK ON: nose %.1f from your centre, %.1f at closest, closing %.0f m/s (t %.1f)", emT, math.sqrt(dot(cpa, cpa)), rvm, T)) end
+        if near and not P.latch then note(string.format("DOCK ON: nose %.1f from your centre, %.1f at closest, closing %.0f m/s, drag %.2f (t %.1f)", emT, math.sqrt(dot(cpa, cpa)), rvm, P.kC, T)) end
         P.latch = near
       else
         P.pull = false
