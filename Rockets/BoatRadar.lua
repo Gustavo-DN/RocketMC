@@ -9,7 +9,7 @@ local C = {
   DISH_OFF = -3,
   DISH_K = 3,
   DISH_RPM_MAX = 128,
-  SEARCH_RPM = 32,
+  SEARCH_RPM = 256,
   LOCK_LOST = 2,
   MAX_JUMP_V = 150,
   JUMP_MAX = 3,
@@ -39,10 +39,6 @@ for _, n in ipairs(peripheral.getNames()) do
   end
 end
 if not radar.getRotation then rsc = nil end
-if rsc and rsc.getTargetSpeed then
-  local ok, v = pcall(rsc.getTargetSpeed)
-  if ok and tonumber(v) and tonumber(v) ~= 0 then C.SEARCH_RPM = tonumber(v) end
-end
 
 local function radarPos()
   local ok, rp = pcall(radar.getPosition)
