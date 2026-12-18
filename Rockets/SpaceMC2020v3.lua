@@ -64,6 +64,15 @@ local C = {
   LEAD_SMIN = 45,
   VMAX_CHASE = 250,
   ICPT = true,
+  TEST_RUNOUT = 500,
+  TEST_AH = 60,
+  TEST_KH = 0.3,
+  TEST_KVY = 0.8,
+  TEST_DY = 30,
+  TEST_FUEL = 250,
+  TEST_MAX = 8,
+  TEST_FINE_R = 400,
+  TEST_LOG_DT = 0.05,
   ICPT_K = 0.55,
   ICPT_TMAX = 60,
   ICPT_BACK = 0.2,
@@ -290,12 +299,14 @@ end
 
 local args = { ... }
 if type(args[1]) == "table" then args = {} end
-local MODE = tostring(args[4] or args[1] or ""):upper()
+local MODE = tostring((args[4] and tostring(args[4]):upper() ~= "TEST" and args[4]) or args[1] or ""):upper()
 if MODE == "ARC" then MODE = "DIVE" end
 local NETLIKE = MODE == "NET" or MODE == "DIVE"
 local COLD = tostring(args[5] or ""):upper() == "COLD" or MODE == "DOCK"
 local TGT
-local DOCK_ID = MODE == "DOCK" and args[2] and not tonumber(args[2]) and tostring(args[2]) or nil
+local TEST = false
+for i = 2, #args do if tostring(args[i]):upper() == "TEST" then TEST = true end end
+local DOCK_ID = MODE == "DOCK" and args[2] and not tonumber(args[2]) and tostring(args[2]):upper() ~= "TEST" and tostring(args[2]) or nil
 local DOCK_SIZE = MODE == "DOCK" and (tonumber(args[2]) or tonumber(args[3])) or nil
 if MODE == "HOP" or MODE == "DOCK" then
   TGT = nil
@@ -372,7 +383,7 @@ end
 if MODE == "DOCK" and not radar then print("DOCK needs a radar (getTracks) next to the computer.") return end
 if not steer then print("No multi-nozzle RCS found (steering), not even through the ship API.") return end
 
-local P = { kC = 0.55, thr = 0, eT = 0, gx = 0, gy = 0, eX = 0, eY = 0, noz = {}, fuel = nil, nextFuel = 0, latch = false }
+local P = { trial = 1, kC = 0.55, thr = 0, eT = 0, gx = 0, gy = 0, eX = 0, eY = 0, noz = {}, fuel = nil, nextFuel = 0, latch = false }
 for i = 1, steerN do P.noz[i] = 0 end
 local pos, w, u, vel, om, loopMs
 local function tick()
@@ -412,7 +423,7 @@ local function tick()
     end
   end
   if radar and P.latchSent ~= P.latch then
-    local want = P.latch
+    local want = P.latch and not TEST
     fns[#fns + 1] = function() pcall(redstone.setOutput, radarSide, want) end
     P.latchSent = want
   end
@@ -1034,9 +1045,26 @@ local function run()
             end
           end
         end
+        if TEST and P.runout and not pull then
+          local aw = { x = me.x - pp.x, y = 0, z = me.z - pp.z }
+          local am = math.sqrt(aw.x * aw.x + aw.z * aw.z)
+          aw = am > 1 and mul(aw, 1 / am) or { x = 1, y = 0, z = 0 }
+          local ay = clamp(C.TEST_KH * (pp.y + C.TEST_DY - me.y) - C.TEST_KVY * vel.y, -C.UP_MAX, C.UP_MAX)
+          W = add(mul(aw, C.TEST_AH), { x = 0, y = C.GRAV + ay, z = 0 })
+          if emT > C.TEST_RUNOUT then
+            P.runout = false
+            reAtt, passMin, dockE = false, 1000, 1000
+            P.trial = P.trial + 1
+            note(string.format("TRIAL %d: attack from %.0f blocks (t %.1f)", P.trial, emT, T))
+          end
+        end
         if passMin < C.MISS_R and emT > passMin + C.MISS_GROW and vc < 0 and not reAtt then
           note(string.format("PASSED %.1f from your centre: turning back for another ram, drag %.2f (t %.1f)", passMin, P.kC, T))
           reAtt = true
+          if TEST and not P.runout then
+            note(string.format("TRIAL %d RESULT: miss, closest %.1f from the centre (t %.1f)", P.trial, passMin, T))
+            P.runout = true
+          end
         end
         passMin = math.min(passMin, emT)
         if emT > C.MISS_R + C.MISS_GROW and vc > 0 then reAtt, passMin = false, 1000 end
@@ -1049,10 +1077,14 @@ local function run()
         if emT < C.LATCH_HIT_R and preSpeed and preSpeed - speed > C.IMPACT_DV then
           latchHold = C.LATCH_HOLD
           note(string.format("IMPACT (%.0f -> %.0f m/s, nose %.1f from your centre): dock ON (t %.1f)", preSpeed, speed, emT, T))
+          if TEST and not P.runout then
+            note(string.format("TRIAL %d RESULT: HIT at %.0f m/s, nose %.1f from the centre (t %.1f)", P.trial, preSpeed, emT, T))
+            P.runout = true
+          end
         end
         if emT < C.LATCH_HIT_R and rvm < C.TOUCH_V then latchHold = math.max(latchHold, 0.5) end
         if latchHold > 0 then near, latchHold = true, latchHold - dt end
-        if near and not P.latch then note(string.format("DOCK ON: nose %.1f from your centre, %.1f at closest, closing %.0f m/s, drag %.2f (t %.1f)", emT, math.sqrt(dot(cpa, cpa)), rvm, P.kC, T)) end
+        if near and not P.latch then note(string.format((TEST and "WOULD " or "") .. "DOCK ON: nose %.1f from your centre, %.1f at closest, closing %.0f m/s, drag %.2f (t %.1f)", emT, math.sqrt(dot(cpa, cpa)), rvm, P.kC, T)) end
         P.latch = near
       else
         P.pull = false
@@ -1073,6 +1105,7 @@ local function run()
         if why then
           stage, st = "CHASE", 0
           note(string.format("CHASE: full power ram, %s, %.0f deg off, height +%.1f, closest %.0f (t %.1f)", why, err, h, dockE, T))
+          note(string.format("CLOCK: t 0 = epoch %.0f ms%s", t0 * 1000, TEST and ", TEST mode (dock stays off), TRIAL 1" or ""))
         end
       end
       if P.mass and mass and P.mass > mass * (1 + C.DOCK_MASS) then
@@ -1383,7 +1416,12 @@ local function run()
       for i = 1, steerN do P.noz[i] = 0 end
     end
     if tn >= nextLog then
-      nextLog = tn + C.LOG_DT
+      nextLog = tn + ((TEST and stage == "CHASE" and lastEm < C.TEST_FINE_R) and C.TEST_LOG_DT or C.LOG_DT)
+      if TEST and stage == "CHASE" and ((P.fuel and P.fuel < C.TEST_FUEL) or P.trial > C.TEST_MAX) then
+        P.latch = false
+        note(string.format("TEST done: %d trials, fuel %s: landing (t %.1f)", P.trial - (P.runout and 0 or 1), tostring(P.fuel), T))
+        stage, st, MODE = "STOP", 0, "ABORT"
+      end
       log.writeLine(string.format("%.2f %s %.2f %.2f %.2f %.2f %.2f %.1f %+.1f %.1f %.0f %.0f %.1f %s %.0f %.0f %.0f %.2f %.2f %.1f %.0f", T, stage, P.thr,
         P.noz[1] or 0, P.noz[2] or 0, P.noz[3] or 0, P.noz[4] or 0, h, vel.y, vh, tilt, dh, speed, tostring(P.fuel or "NA"), pos.x, pos.y, pos.z, P.gx, P.gy, MODE == "DOCK" and lastEm or -1, P.err or 0))
       log.flush()
