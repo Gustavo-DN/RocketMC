@@ -1,0 +1,71 @@
+SPACEMC ABORT: LANDED
+START DOCK to 1976 -58 4002: 0 blocks. Nose = body -x, inertia 3.33 20.82 20.82, mass 8.00
+engine right, steering RCS ship 20481030,128,20487176 (4 nozzles), tank nil, gravity 11.00
+BOAT LINK: ship a8ed4f55-10b7-473f-9297-2351d54633ae at 270 blocks, 63 m/s (msg 365, 0.24 s old): launching
+BOOST
+NOZZLE 1 (API, no pulse): pitch +12.25  roll +0.00  yaw +0.00 rad/s2
+NOZZLE 2 (API, no pulse): pitch -12.25  roll +0.00  yaw +0.00 rad/s2
+NOZZLE 3 (API, no pulse): pitch +0.00  roll +0.00  yaw +12.25 rad/s2
+NOZZLE 4 (API, no pulse): pitch +0.00  roll -0.00  yaw -12.25 rad/s2
+GIMBAL X: pitch +3.9  yaw +35.6 rad/s2 per unit gimbal at full throttle
+GIMBAL Y: pitch -44.7  yaw +4.9 rad/s2 per unit gimbal at full throttle
+GIMBAL steering ON (slow part), RCS fast part
+THRUST 86.1 m/s2 at full throttle (hover 0.13), height +27, climbing 14 m/s (t 2.8)
+COAST: engine off, pointing at the target (t 2.8)
+GUIDANCE: boat (t 2.8)
+OWN RADAR has the target, 102 blocks (t 3.5)
+FILTER RESET: boat -> radar, jump 4.7 blocks (dx -3 dy -0 dz 3, along -0.2 = -0.00 s, across 4.7, boat msg 0.2 s old, boat speed 60) (t 3.5)
+GUIDANCE: radar (t 3.5)
+CHASE: full power ram, coast time limit, 21 deg off, height +41.0, closest 77 (t 4.8)
+CLOCK: t 0 = epoch 1797655153872 ms, TEST mode (dock stays off), TRIAL 1
+WOULD DOCK ON: nose 9.3 from your centre, 1.7 at closest, closing 61 m/s, drag 0.46 (t 8.2)
+GUIDANCE: radar (held) (t 8.5)
+PASSED 1.2 from your centre: turning back for another ram, drag 0.47 (t 8.5)
+TRIAL 1 RESULT: miss, closest 1.2 from the centre (t 8.5)
+GUIDANCE: boat (t 8.8)
+TRIAL 2: attack from 503 blocks (t 13.3)
+PULL UP: falling 64 m/s at +160 (t 20.5)
+FILTER RESET: boat -> radar, jump 3.7 blocks (dx -3 dy 0 dz 2, along -1.1 = -0.02 s, across 3.5, boat msg 0.2 s old, boat speed 55) (t 20.7)
+GUIDANCE: radar (t 20.7)
+GUIDANCE: radar (held) (t 21.0)
+GUIDANCE: boat (t 23.4)
+FILTER RESET: boat -> radar, jump 3.5 blocks (dx -3 dy 0 dz -0, along +0.1 = +0.00 s, across 3.5, boat msg 0.2 s old, boat speed 62) (t 26.1)
+GUIDANCE: radar (t 26.1)
+WOULD DOCK ON: nose 14.0 from your centre, 4.1 at closest, closing 82 m/s, drag 0.55 (t 28.3)
+PASSED 4.5 from your centre: turning back for another ram, drag 0.57 (t 28.5)
+TRIAL 2 RESULT: miss, closest 4.5 from the centre (t 28.5)
+PULL UP: falling 43 m/s at +116 (t 28.6)
+GUIDANCE: radar (held) (t 30.9)
+GUIDANCE: boat (t 31.2)
+TRIAL 3: attack from 506 blocks (t 33.3)
+FILTER RESET: boat -> radar, jump 2.4 blocks (dx -1 dy -0 dz 2, along -0.7 = -0.01 s, across 2.3, boat msg 0.1 s old, boat speed 59) (t 38.9)
+GUIDANCE: radar (t 38.9)
+PULL UP: falling 52 m/s at +129 (t 39.7)
+GUIDANCE: radar (held) (t 40.1)
+GUIDANCE: boat (t 40.4)
+FILTER RESET: boat -> radar, jump 2.3 blocks (dx -2 dy -0 dz 0, along -0.8 = -0.02 s, across 2.1, boat msg 0.1 s old, boat speed 55) (t 41.1)
+GUIDANCE: radar (t 41.1)
+WOULD DOCK ON: nose 12.8 from your centre, 0.9 at closest, closing 85 m/s, drag 0.55 (t 45.0)
+PASSED 1.2 from your centre: turning back for another ram, drag 0.56 (t 45.3)
+TRIAL 3 RESULT: miss, closest 1.2 from the centre (t 45.3)
+GUIDANCE: radar (held) (t 45.4)
+GUIDANCE: boat (t 45.7)
+TRIAL 4: attack from 505 blocks (t 52.4)
+FILTER RESET: boat -> radar, jump 5.7 blocks (dx -3 dy 0 dz 5, along +0.7 = +0.01 s, across 5.7, boat msg 0.2 s old, boat speed 60) (t 60.3)
+GUIDANCE: radar (t 60.3)
+PULL UP: falling 64 m/s at +148 (t 60.3)
+GUIDANCE: radar (held) (t 60.8)
+GUIDANCE: boat (t 61.0)
+FILTER RESET: boat -> radar, jump 3.6 blocks (dx -3 dy -0 dz 1, along +0.2 = +0.00 s, across 3.6, boat msg 0.2 s old, boat speed 62) (t 61.8)
+GUIDANCE: radar (t 61.8)
+GUIDANCE: radar (held) (t 63.5)
+GUIDANCE: radar (t 63.8)
+WOULD DOCK ON: nose 17.3 from your centre, 1.8 at closest, closing 88 m/s, drag 0.55 (t 65.4)
+PASSED 3.5 from your centre: turning back for another ram, drag 0.57 (t 65.6)
+TRIAL 4 RESULT: miss, closest 3.5 from the centre (t 65.6)
+GUIDANCE: radar (held) (t 65.8)
+GUIDANCE: boat (t 66.0)
+TRIAL 5: attack from 505 blocks (t 69.4)
+TEST done: 4 trials, fuel 298: landing (t 70.0)
+STOPPED at 1607 129 4683, descending
+LANDED at 1991 -61 3996: 16.1 blocks from target, tilt 0 deg, fuel used 293 mB
