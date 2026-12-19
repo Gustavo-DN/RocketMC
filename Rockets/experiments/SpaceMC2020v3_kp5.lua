@@ -109,6 +109,7 @@ local C = {
   ABG_B = 0.32,
   ABG_G = 0,
   TA_MAX = 0,
+  TGT_LAG = 0.1,
   APN_T = 2,
   APN_K = 0,
   TGO_VMIN = 5,
@@ -1004,8 +1005,8 @@ local function run()
         lastSrc = src
       end
       if tgtP and lostT < C.LOST_WAIT then
-        local age = math.min(T - tgtT, C.APN_T)
-        local pp = add(add(tgtP, mul(tgtV, T - tgtT)), mul(aT, 0.5 * age * age))
+        local age = math.min(T - tgtT + C.TGT_LAG, C.APN_T)
+        local pp = add(add(tgtP, mul(tgtV, T - tgtT + C.TGT_LAG)), mul(aT, 0.5 * age * age))
         local tip = add(me, mul(nose, C.NOSE_TIP))
         local eT = add(pp, mul(tip, -1))
         local emT = math.sqrt(dot(eT, eT))
