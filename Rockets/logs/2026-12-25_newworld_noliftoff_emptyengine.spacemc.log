@@ -1,0 +1,25 @@
+EVENT START DOCK to 5 -58 -2: 0 blocks. Nose = body -z, inertia 23.48 23.48 3.38, mass 8.27
+EVENT engine left, steering RCS ship 20481032,127,20483077 (4 nozzles), tank nil, gravity 11.00
+EVENT BOAT LINK: ship 58d6536e-81f9-47e5-aef3-ce97302a8e29 at 263 blocks, 53 m/s (msg 239, 0.15 s old): launching
+t stage thr n1 n2 n3 n4 h vy vh tilt dist speed fuel x y z gx gy rng err
+EVENT BOOST
+0.05 BOOST 0.38 0.00 0.00 0.00 0.00 0.0 +0.0 0.0 0 0 0.0 0 5 -58 -2 0.00 0.00 1000.0 0
+EVENT NOZZLE 1 (API, no pulse): pitch +0.00  roll +0.00  yaw +10.34 rad/s2
+EVENT NOZZLE 2 (API, no pulse): pitch +0.00  roll +0.00  yaw -10.34 rad/s2
+EVENT NOZZLE 3 (API, no pulse): pitch -10.34  roll +0.00  yaw +0.00 rad/s2
+EVENT NOZZLE 4 (API, no pulse): pitch +10.34  roll +0.00  yaw +0.00 rad/s2
+0.35 BOOST 0.38 0.00 0.00 0.00 0.00 0.0 +0.0 0.0 0 0 0.0 0 5 -58 -2 0.27 0.00 1000.0 0
+0.60 BOOST 0.39 0.00 0.00 0.00 0.00 0.0 +0.0 0.0 0 0 0.0 0 5 -58 -2 0.00 0.00 1000.0 0
+0.85 BOOST 0.47 0.00 0.00 0.00 0.00 0.0 +0.0 0.0 0 0 0.0 0 5 -58 -2 0.00 0.00 1000.0 0
+1.10 BOOST 0.50 0.00 0.00 0.00 0.00 0.0 +0.0 0.0 0 0 0.0 0 5 -58 -2 -0.27 0.00 1000.0 0
+1.35 BOOST 0.50 0.00 0.00 0.00 0.00 0.0 +0.0 0.0 0 0 0.0 0 5 -58 -2 0.00 0.00 1000.0 0
+EVENT GIMBAL X: pitch -0.1  yaw -0.1 rad/s2 per unit gimbal at full throttle
+1.60 BOOST 0.50 0.00 0.00 0.00 0.00 0.0 +0.0 0.0 0 0 0.0 0 5 -58 -2 0.00 0.27 1000.0 0
+1.85 BOOST 0.50 0.00 0.00 0.00 0.00 0.0 +0.0 0.0 0 0 0.0 0 5 -58 -2 0.00 0.00 1000.0 0
+2.15 BOOST 0.50 0.00 0.00 0.00 0.00 0.0 +0.0 0.0 0 0 0.0 0 5 -58 -2 0.00 0.00 1000.0 0
+2.40 BOOST 0.50 0.00 0.00 0.00 0.00 0.0 +0.0 0.0 0 0 0.0 0 5 -58 -2 0.00 -0.27 1000.0 0
+2.65 BOOST 0.50 0.00 0.00 0.00 0.00 0.0 +0.0 0.0 0 0 0.0 0 5 -58 -2 0.00 0.00 1000.0 0
+EVENT GIMBAL Y: pitch -0.0  yaw -0.0 rad/s2 per unit gimbal at full throttle
+EVENT GIMBAL map weak or skewed: RCS steering only
+2.90 BOOST 0.50 0.00 0.00 0.00 0.00 0.0 +0.0 0.0 0 0 0.0 0 5 -58 -2 0.00 0.00 1000.0 0
+EVENT NO LIFTOFF (empty, docked or too heavy?)
