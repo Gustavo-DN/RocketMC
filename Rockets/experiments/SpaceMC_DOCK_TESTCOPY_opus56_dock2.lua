@@ -144,6 +144,7 @@ local C = {
   DOCK_STILL_T = 1.5,
   OWN_R = 8,
   WAIT_R = 256,
+  RADAR_LAUNCH = false,
   WAIT_DT = 0.2,
   TV_TAU = 0.4,
   LOST_WAIT = 5,
@@ -667,7 +668,7 @@ local function run()
   if MODE == "DOCK" then
     local warnedSelf = false
     local function dist3(a, b) return math.sqrt((a.x - b.x) ^ 2 + (a.y - b.y) ^ 2 + (a.z - b.z) ^ 2) end
-    print("DOCK: engine off, waiting for the boat link (" .. C.LINK_FILE .. ") or " .. (DOCK_ID and ("ship " .. DOCK_ID) or "another ship") .. " on the radar...")
+    print("DOCK: engine off, waiting for the boat link (" .. C.LINK_FILE .. ")" .. (C.RADAR_LAUNCH and (" or " .. (DOCK_ID and ("ship " .. DOCK_ID) or "another ship") .. " on the radar") or "") .. "...")
     while true do
       if abort then save("CANCELLED") return end
       local okP, pp0 = pcall(sublevel.getLogicalPose)
@@ -705,7 +706,7 @@ local function run()
         end
       end
       if own then ownId, ownB = tostring(own.id or ""), toBody(w, u, add(v3(own.position), mul(pos, -1))) end
-      if cand then
+      if cand and C.RADAR_LAUNCH then
         tgtId = tostring(cand.id or "")
         note(string.format("SEEN ship %s at %.0f blocks: launching", tgtId, candD))
         if ownId then note(string.format("OWN ship on radar: id %s", ownId)) end
@@ -955,6 +956,7 @@ local function run()
           local d = math.sqrt((kp.x - me.x) ^ 2 + (kp.y - me.y) ^ 2 + (kp.z - me.z) ^ 2)
           local ok = kid ~= ownId
           if tgtId then ok = kid == tgtId
+          elseif not C.RADAR_LAUNCH then ok = false
           elseif DOCK_ID then ok = kid:sub(1, #DOCK_ID) == DOCK_ID
           elseif not ownId then ok = d > C.OWN_R end
           if ok and (not bd or d < bd) then best, bd = k, d end
